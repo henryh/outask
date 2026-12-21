@@ -121,14 +121,10 @@ try {
     release = { draft: true, assets: [] };
   }
   const missing = selectedNames.filter(name => !release.assets.some(asset => asset.name === name));
-  if (!release.draft) {
-    requireArchives(targets, releaseId);
-    verifyChecksums(releaseId);
-    verifyBootstrap();
-    verifyAssets(release, expectedNames);
-  } else {
+  let final = release;
+  if (release.draft) {
     if (missing.length) run('gh', ['release', 'upload', tag, '--repo', repo, ...missing.map(name => join(distRoot, name))]);
-    const final = readRelease(repo, tag);
+    final = readRelease(repo, tag);
     if (!expectedNames.every(name => final.assets.some((asset) => asset.name === name && asset.state === 'uploaded'))) {
       fail('INVALID_INPUT', 'Draft retained: all required uploaded release assets are required before publication');
     }
@@ -136,10 +132,12 @@ try {
       fail('INVALID_INPUT', 'Draft description changed during upload; refusing publication');
     }
     verifyAssetNames(final, expectedNames);
-    requireArchives(targets, releaseId);
-    verifyChecksums(releaseId);
-    verifyBootstrap();
-    verifyAssets(final, expectedNames);
+  }
+  requireArchives(targets, releaseId);
+  verifyChecksums(releaseId);
+  verifyBootstrap();
+  verifyAssets(final, expectedNames);
+  if (release.draft) {
     run('gh', ['release', 'edit', tag, '--repo', repo, '--draft=false', packageId.includes('-') ? '--latest=false' : '--latest']);
   }
   if (!packageId.includes('-')) {

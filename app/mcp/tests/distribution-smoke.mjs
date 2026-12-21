@@ -23,6 +23,7 @@ assert.ok(process.argv.length === 3 || (!windows && process.argv.length === 4),
   'Pass the native host test archive path and optionally the POSIX bootstrap file');
 const archive = resolve(process.argv[2]);
 const bootstrap = process.argv[3] && readFileSync(process.argv[3], 'utf8');
+if (process.argv[3]) assert.ok(bootstrap.trim(), 'Expected a nonempty bootstrap script');
 const archiveDirectory = 'Outask';
 const temporary = realpathSync(mkdtempSync(join(tmpdir(), 'outask-installed-smoke-')));
 const home = join(temporary, 'home 東京 person');
@@ -98,10 +99,6 @@ function documentedInstall(source, shell) {
   const output = result.stdout.replaceAll('\r\n', '\n');
   assert.ok(output.includes(`Installed Outask at ${application}.\n\nCommand: outask\nRun immediately in PowerShell: & "${join(bin, 'outask.cmd')}" --help\nRun immediately in cmd.exe: "${join(bin, 'outask.cmd')}" --help\n\nInstallation complete. Open a new terminal to start working.\n`), output);
   assert.doesNotMatch(output, /Press any key|Cmd\+W/);
-}
-function fixtureEnv(path) {
-  const preload = new URL('../../tests/helpers/latest-fetch.mjs', import.meta.url).href;
-  return { ...env, OUTASK_UPDATE_FIXTURE: path, NODE_OPTIONS: `${env.NODE_OPTIONS || ''} --import=${preload}`.trim() };
 }
 function registry(script) { return run(powershell, ['-NoProfile', '-NonInteractive', '-Command', '[Console]::OutputEncoding = New-Object System.Text.UTF8Encoding; ' + script]); }
 try {
@@ -202,17 +199,22 @@ try {
   }
   mkdirSync(application, { recursive: true });
   writeFileSync(config, configuration);
-  const bootstrapFixture = join(temporary, 'bootstrap-latest.json');
-  const bootstrapRelease = { archive, version: metadata.version, target };
-  if (bootstrap) writeFileSync(bootstrapFixture, JSON.stringify(bootstrapRelease));
+  const updateFixture = join(temporary, 'latest.json');
+  const preload = new URL('../../tests/helpers/latest-fetch.mjs', import.meta.url).href;
+  const updateEnv = { ...env, OUTASK_UPDATE_FIXTURE: updateFixture,
+    NODE_OPTIONS: `${env.NODE_OPTIONS || ''} --import=${preload}`.trim() };
+  const published = process.env.OUTASK_BOOTSTRAP_PUBLISHED === '1';
+  function runBootstrap(failure = false) {
+    if (published && !failure) return invoke('sh', [], env, bootstrap);
+    writeFileSync(updateFixture, JSON.stringify({ archive, version: metadata.version, target, failure }));
+    return invoke('sh', [], updateEnv, bootstrap);
+  }
   function install(shell) {
-    if (bootstrap) {
-      const selectedEnv = process.env.OUTASK_BOOTSTRAP_PUBLISHED === '1' ? env : fixtureEnv(bootstrapFixture);
-      const result = invoke('sh', [], selectedEnv, bootstrap);
-      assert.equal(result.status, 0, result.stderr || result.stdout);
-      assert.match(result.stdout, /Installed Outask/);
-    } else if (windows) documentedInstall(source, shell);
-    else run(installer);
+    if (windows) return documentedInstall(source, shell);
+    if (!bootstrap) return run(installer);
+    const result = runBootstrap();
+    assert.equal(result.status, 0, result.stderr || result.stdout);
+    assert.match(result.stdout, /Installed Outask/);
   }
   install('powershell');
   lock = projectLockPath(project);
@@ -240,8 +242,7 @@ try {
   install('cmd');
   assert.equal(readFileSync(skillConfig, 'utf8'), userContent);
   if (bootstrap) {
-    writeFileSync(bootstrapFixture, JSON.stringify({ ...bootstrapRelease, failure: 'download' }));
-    const failed = invoke('sh', [], fixtureEnv(bootstrapFixture), bootstrap);
+    const failed = runBootstrap('download');
     assert.equal(failed.status, 1, failed.stderr || failed.stdout);
     assert.match(failed.stderr, /could not download .*HTTP 503/);
     assert.equal(run(command, ['--version']).trim(), `Outask v${metadata.version}`);
@@ -402,10 +403,8 @@ try {
   writeFileSync(serverPath, readFileSync(serverPath, 'utf8').replace("version: '0.1.0'", `version: '${updateVersion}'`));
   const latestArchive = join(temporary, `${archiveDirectory}-${updateVersion}-${target}.tar.gz`);
   run('tar', ['-czf', latestArchive, '-C', downloads, archiveDirectory]);
-  const updateFixture = join(temporary, 'latest.json');
   const writeLatest = (failure = false) => writeFileSync(updateFixture, JSON.stringify({ version: failure ? '99.0.2' : updateVersion, target, archive: latestArchive, brand: archiveDirectory, failure }));
   writeLatest();
-  const updateEnv = fixtureEnv(updateFixture);
   const updateInstaller = join(releases, name, installerName);
   const selfUpdates = process.env.OUTASK_SELF_UPDATE_TESTS === '1';
   const invokeUpdate = () => selfUpdates ? invoke(command, ['self', 'update'], updateEnv) : invoke(updateInstaller, ['update'], updateEnv);
@@ -546,9 +545,9 @@ try {
   for (const name of ['app', 'release.json', installerName]) assert.equal(existsSync(join(updatedInstall, name)), false);
   for (const [path, content] of retained) assert.equal(read(path), content);
   for (const path of [config, join(application, 'cache')]) assert.equal(existsSync(path), false, path);
-  for (const path of protectedFiles) assert.equal(readFileSync(path, 'utf8'), 'retain user content\n');
+  for (const path of protectedFiles) assert.equal(readFileSync(path, 'utf8'), userContent);
   evidence = {
-    ...(bootstrap ? { bootstrap: process.env.OUTASK_BOOTSTRAP_PUBLISHED === '1' ? 'published' : 'candidate' } : {}),
+    ...(bootstrap ? { bootstrap: published ? 'published' : 'candidate' } : {}),
     result: 'PASS', os: { platform: process.platform, version: osVersion, architecture },
     node: { version: process.version, platform: process.platform, architecture: process.arch },
     ...(macosPrerequisites ? { macosPrerequisites } : {}),

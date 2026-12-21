@@ -883,40 +883,5 @@
       "make ci passed: locked installs and audits, 349 core tests, 18 MCP tests, native Linux x64 CLI/MCP smoke, and npm package lifecycle. Hosted native PR CI remains the merge gate."
     ],
     "completed_at": "2026-12-21T06:42:40.183Z"
-  },
-  {
-    "id": 18,
-    "title": "Add a one-command curl installation script",
-    "status": "done",
-    "priority": "medium",
-    "blockers": [
-      7,
-      11
-    ],
-    "scope": "Provide a publicly downloadable POSIX install.sh bootstrap so users can install Outask with curl -fsSL <published-script-url> | sh without manually downloading and extracting an archive. Support Linux x64 and macOS Apple silicon using existing release artifacts and installation behavior. Distinguish this bootstrap from the install.sh already shipped inside archives. Document the real script URL, prerequisites, supported targets, PATH behavior and repeat-install behavior; reuse existing installer ownership rather than create another updater service. Reuse common application payload preparation, build/release tooling and application-owned install/update/uninstall logic across distribution channels and target builds. Do not create or copy separate implementations or scripts for each format, platform or release build. Keep only the final distribution artifacts and minimal format-required metadata/declarative packaging adapters channel-specific; delegate lifecycle operations to the native package manager or shared application mechanisms as appropriate.",
-    "acceptance": [
-      "The documented published HTTPS URL serves the script itself; curl -fsSL <url> | sh installs the latest stable release on supported Linux and macOS targets without a prior checkout or archive extraction.",
-      "Detect supported OS/architecture and required runtime/tools, select the matching published artifact and fail with concise actionable errors for unsupported targets or failed downloads. A failure must preserve a previously working installation.",
-      "Verify first install and repeat execution from an isolated user environment; installed version, sample CLI create/list and a fresh MCP connection use the intended release.",
-      "Preserve project/skill data and existing configuration during reinstall; document how users update and remove the resulting installation using the existing supported routes.",
-      "Add focused bootstrap checks and owning installation/release documentation. Integrate script publication into the approved release workflow; record actual public URL/download checks as read-only post-merge verification.",
-      "Review the packaging paths to confirm they reuse common payload/build/release and application-owned lifecycle implementations. Format/platform differences are limited to final artifacts and necessary packaging metadata or thin adapters, with no duplicated build or install/update/uninstall scripts; native package-manager lifecycle behavior remains native. Verify this channel's actual artifact still passes its installed CLI/MCP and lifecycle acceptance."
-    ],
-    "values": {
-      "goal": "Supported scope: distribute the repository-local task CLI and MCP for developers and local AI agents.",
-      "value": "Linux and macOS users install the published CLI/MCP through one command without manually handling an archive.",
-      "result": "A public bootstrap URL and a working installation from the documented curl command.",
-      "verification": "Run the published curl command in clean supported environments, check CLI/MCP and repeat-install behavior."
-    },
-    "updated_at": "2026-12-21T16:51:51.461Z",
-    "notes": [
-      "Source feature review and QA passed on Linux x64 with Node.js 24.21.0. The shell fixture confirmed first and repeat delegation, rejection of a corrupt download, a truncated script and an incompatible Node.js runtime. make test-feature passed 244 core and 18 MCP tests; 15 archive updater and self-update regression tests passed.",
-      "Owner requested a patch-only release. Await the manual-test decision and agreement to begin delivery. Native archive first and repeat installation, CLI/MCP and state preservation remain delivery gates. Verify the public curl URL after publication.",
-      "Owner approved proceeding to delivery after clarification that the shell starts without Node.js or npm, checks Node.js before fetching the archive, and needs no npm to install. No owner-run source check requested.",
-      "Delivery review passed for patch 1.11.2. The exact release notes cover the curl installer, GitHub Packages distribution and MCP field guidance. The MCP registry descriptor and version metadata validate. The canonical stable publisher requires the accepted bootstrap asset and compares approved bytes; native candidate and published-download jobs cover the bootstrap.",
-      "Linux x64 local QA passed: make ci (351 core + 18 MCP tests) and make regression (362 core + 18 MCP tests), both with archive and npm lifecycle. The same candidate Linux archive and curl script passed first/repeat install, failed download preservation, CLI/MCP and update/uninstall on Node.js 22.23.3 and 24.21.0. The npm artifact passed installed acceptance on both, plus scoped GitHub Packages acceptance on Node.js 24.21.0. The Node 22 binary-only test fixture initially lacked npm for the existing archive helper that builds a fixture; reran successfully with npm on the fixture PATH. The downloaded-check fixture now covers both altered and approved bootstrap bytes, and the isolated and sequential HTTP reruns passed.",
-      "Candidate closed locally for exact push/draft PR/CI/ready approval. Hosted native macOS/Windows and release gates are pending before ready. After the owner merge, verify the published HTTPS script, actual latest archive installation and release workflows read-only."
-    ],
-    "completed_at": "2026-12-21T16:51:51.454Z"
   }
 ]

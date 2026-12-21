@@ -1,10 +1,7 @@
 import { readFileSync } from 'node:fs';
+import checkRuntime from '../runtime.cjs';
+import manifest from '../package.json' with { type: 'json' };
 
-const { engines } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
-const runtime = readFileSync(new URL('../runtime.cjs', import.meta.url), 'utf8');
-const manifestRange = "require('./package.json').engines.node";
-if (!runtime.includes(manifestRange)) throw new Error('Runtime preflight must read its range from package.json');
-const preflight = runtime.replace(manifestRange, () => JSON.stringify(engines.node));
 const download = readFileSync(new URL('./latest-release.mjs', import.meta.url), 'utf8');
 
 // Keep execution inside a function so a truncated download cannot start it.
@@ -19,31 +16,17 @@ install_outask() {
     return 1
   fi
   node - <<'OUTASK_RUNTIME' || return 1
-${preflight}
+(${checkRuntime})(${JSON.stringify(manifest.engines.node)});
 OUTASK_RUNTIME
   node --input-type=module - <<'OUTASK_BOOTSTRAP'
 ${download}
-let stage = 'select the native target';
 try {
-  if (process.platform !== 'linux' && process.platform !== 'darwin') {
-    throw new Error('Unsupported platform');
-  }
-  const target = updateTarget();
-  stage = 'resolve the latest stable release';
-  const request = releaseRequest();
-  const asset = latestAsset(await (await request(latestReleaseUrl)).json(), target);
-  const output = await installReleaseArchive({
-    asset, target, request, args: [],
-    setStage: (value) => { stage = value; },
-  });
-  process.stdout.write(output);
+  if (process.platform === 'win32') throw new Error('Use the Windows archive installer.');
+  const latest = await resolveLatest(updateTarget());
+  process.stdout.write(await installReleaseArchive(latest));
 } catch (error) {
-  console.error('Outask could not ' + stage + ': ' + error.message);
-  if (stage === 'select the native target') {
-    console.error('Use Linux x64 or macOS with native Apple silicon Node.js.');
-  } else {
-    console.error('Check network access to GitHub and installation directory permissions, then retry.');
-  }
+  console.error('Outask installation failed: ' + error.message);
+  console.error('Check GitHub access and directory permissions. Use Linux x64 or macOS with Apple silicon.');
   process.exitCode = 1;
 }
 OUTASK_BOOTSTRAP

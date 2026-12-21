@@ -1,11 +1,10 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
 import { test } from 'node:test';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 
 const generator = fileURLToPath(new URL('../scripts/bootstrap-script.mjs', import.meta.url));
 const target = { 'linux-x64': 'linux-x64', 'darwin-arm64': 'macos-arm64' }[`${process.platform}-${process.arch}`];
@@ -28,46 +27,26 @@ test('the curl script installs and reinstalls through the archive installer', { 
   const name = `Outask-${version}-${target}.tar.gz`;
   const packed = spawnSync('tar', ['-czf', name, 'Outask'], { cwd: work, encoding: 'utf8' });
   assert.equal(packed.status, 0, packed.stderr);
-  const bytes = readFileSync(join(work, name));
-  const url = `https://github.com/henryh/outask/releases/download/v${version}/${name}`;
-  const asset = {
-    name, state: 'uploaded', browser_download_url: url, size: bytes.length,
-    digest: `sha256:${createHash('sha256').update(bytes).digest('hex')}`,
-  };
-  const latest = { tag_name: `v${version}`, draft: false, prerelease: false, assets: [asset] };
-  const preload = join(work, 'fetch.mjs');
-  writeFileSync(preload, `
-    import { readFileSync } from 'node:fs';
-    if (process.env.BOOTSTRAP_OLD_NODE) {
-      Object.defineProperty(process.versions, 'node', { value: '20.0.0' });
-    }
-    globalThis.fetch = async (url) => {
-      if (url === 'https://api.github.com/repos/henryh/outask/releases/latest') {
-        return Response.json(${JSON.stringify(latest)});
-      }
-      if (url === ${JSON.stringify(url)}) {
-        const bytes = readFileSync(${JSON.stringify(join(work, name))});
-        if (process.env.BOOTSTRAP_CORRUPT) bytes[0] ^= 1;
-        return new Response(bytes);
-      }
-      throw new Error('Unexpected request: ' + url);
-    };
-  `);
+  const fixture = join(work, 'latest.json');
+  const preload = new URL('./helpers/latest-fetch.mjs', import.meta.url);
   const generated = spawnSync(process.execPath, [generator], { encoding: 'utf8' });
   assert.equal(generated.status, 0, generated.stderr);
-  const execute = (input, env = {}) => spawnSync('sh', [], {
-    cwd: home, input, encoding: 'utf8', timeout: 15_000,
-    env: { ...process.env, HOME: home, NODE_OPTIONS: `--import=${pathToFileURL(preload)}`,
-      PATH: [dirname(process.execPath), process.env.PATH].join(delimiter), ...env },
-  });
+  function execute(input, options = {}) {
+    writeFileSync(fixture, JSON.stringify({ archive: join(work, name), version, target, ...options }));
+    return spawnSync('sh', [], {
+      cwd: home, input, encoding: 'utf8', timeout: 15_000,
+      env: { ...process.env, HOME: home, OUTASK_UPDATE_FIXTURE: fixture, NODE_OPTIONS: `--import=${preload}`,
+        PATH: [dirname(process.execPath), process.env.PATH].join(delimiter) },
+    });
+  }
   for (let count = 0; count < 2; count++) {
     const result = execute(generated.stdout);
     assert.equal(result.status, 0, result.stderr);
   }
-  const corrupt = execute(generated.stdout, { BOOTSTRAP_CORRUPT: '1' });
+  const corrupt = execute(generated.stdout, { failure: 'corrupt' });
   assert.equal(corrupt.status, 1, corrupt.stderr);
   assert.match(corrupt.stderr, /Archive SHA256 differs from GitHub/);
-  const oldNode = execute(generated.stdout, { BOOTSTRAP_OLD_NODE: '1' });
+  const oldNode = execute(generated.stdout, { nodeVersion: '20.0.0' });
   assert.equal(oldNode.status, 1, oldNode.stderr);
   assert.match(oldNode.stderr, /INCOMPATIBLE_RUNTIME.*found 20\.0\.0/);
   const truncated = execute(generated.stdout.split('\nOUTASK_BOOTSTRAP\n')[0]);

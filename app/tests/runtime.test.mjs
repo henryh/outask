@@ -13,6 +13,7 @@ const preflight = readFileSync(join(app, 'runtime.cjs'), 'utf8');
 
 function check(version) {
   return () => vm.runInNewContext(preflight, {
+    module: {},
     require: (path) => {
       assert.equal(path, './package.json');
       return manifest;

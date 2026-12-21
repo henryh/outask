@@ -34,19 +34,23 @@ function run(args) {
   return result.stdout;
 }
 
-export function releaseRequest(fetchRelease = fetch) {
-  return async (url) => {
+export async function resolveLatest(target, fetchRelease = fetch) {
+  async function request(url) {
     const response = await fetchRelease(url, { headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'outask-installer' }, signal: AbortSignal.timeout(120000) });
     if (!response.ok) throw new Error(`HTTP ${response.status} from ${url}`);
     return response;
-  };
+  }
+  const response = await request(latestReleaseUrl);
+  const asset = latestAsset(await response.json(), target);
+  return { asset, target, request };
 }
 
-export async function installReleaseArchive({ asset, target, request, args, setStage }) {
-  const work = mkdtempSync(join(tmpdir(), 'outask-install-'));
+export async function installReleaseArchive({ asset, target, request }, args = []) {
+  let stage = `download ${asset.name}`;
+  let work;
   try {
+    work = mkdtempSync(join(tmpdir(), 'outask-install-'));
     const archive = join(work, asset.name);
-    setStage(`download ${asset.name}`);
     const response = await request(asset.browser_download_url);
     await pipeline(Readable.fromWeb(response.body), createWriteStream(archive));
     const bytes = readFileSync(archive);
@@ -54,7 +58,7 @@ export async function installReleaseArchive({ asset, target, request, args, setS
     if (asset.digest?.startsWith('sha256:') && `sha256:${createHash('sha256').update(bytes).digest('hex')}` !== asset.digest) {
       throw new Error('Archive SHA256 differs from GitHub; retry the download');
     }
-    setStage('extract latest archive');
+    stage = 'extract latest archive';
     const names = run(['tar', '-tzf', archive]).trim().split(/\r?\n/);
     const directory = 'Outask';
     if (names.some((name) => !(name === directory || name.startsWith(`${directory}/`)) || name.includes('\\') || name.split('/').includes('..'))) {
@@ -64,10 +68,12 @@ export async function installReleaseArchive({ asset, target, request, args, setS
     const source = join(work, directory);
     const metadata = JSON.parse(readFileSync(join(source, 'release.json'), 'utf8'));
     if (metadata.version !== asset.version || metadata.target !== target) throw new Error('Archive metadata differs from GitHub Latest');
-    setStage('install latest release');
+    stage = 'install latest release';
     // The installer stages and verifies its payload before replacing the working copy.
     return run([process.execPath, join(source, 'app/scripts/install-release.mjs'), 'install', ...args]);
+  } catch (error) {
+    throw new Error(`could not ${stage}: ${error.message}`);
   } finally {
-    rmSync(work, { recursive: true, force: true });
+    if (work) rmSync(work, { recursive: true, force: true });
   }
 }
