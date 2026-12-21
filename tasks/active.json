@@ -156,7 +156,7 @@
   {
     "id": 18,
     "title": "Add a one-command curl installation script",
-    "status": "pending",
+    "status": "in_progress",
     "priority": "medium",
     "blockers": [
       7,
@@ -177,7 +177,7 @@
       "result": "A public bootstrap URL and a working installation from the documented curl command.",
       "verification": "Run the published curl command in clean supported environments, check CLI/MCP and repeat-install behavior."
     },
-    "updated_at": "2026-10-28T09:36:51.889Z"
+    "updated_at": "2026-12-21T16:24:33.900Z"
   },
   {
     "id": 20,

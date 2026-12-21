@@ -3,7 +3,7 @@
   "validated": {
     "files": {
       "tasks/task-schema.json": "928361cc1dde0d58330a6c4d2fd829dc22928ea7f2f7944a22f0d92e8343f603",
-      "tasks/active.json": "823d89bbb96d11e92df5c99dd36be60064320b834e3a635099079d5019476df0",
+      "tasks/active.json": "03e2cac4e9c99f5b89783b517e1d22de8b18c666c48a55bcc16e5d0f2bab8d72",
       "tasks/done.json": "bf15cbdfd1d662c0464b2aefc99761aaff3b959a4ecd30bc50ec2b0bf98eb653"
     },
     "counter": 51
