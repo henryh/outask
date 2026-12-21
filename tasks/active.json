@@ -561,5 +561,22 @@
     ],
     "values": "Goal: make Git-native task workflows predictable for developers and coding agents. Value: establish which parallel Git scenarios work and which require correction. Observable result: evidence-backed correction or no-change decisions for creation, merging, metadata and hooks. Verification: reproduce the listed branch/worktree scenarios and retain decisive outcomes in this task.",
     "updated_at": "2026-11-23T10:28:24.971Z"
+  },
+  {
+    "id": 51,
+    "title": "Clarify the MCP fields parameter description",
+    "status": "awaiting_owner",
+    "priority": "medium",
+    "blockers": [],
+    "scope": "Replace the shared reading.fields description in app/mcp/server.mjs with the exact requested guidance for discovering field names. RELEASE_DEFERRED by the owner. Include the user-visible change in the next release notes.",
+    "acceptance": [
+      "The application diff changes only the reading.fields description to the requested text.",
+      "Verify MCP source behavior and deliver via a PR to main at the current version."
+    ],
+    "updated_at": "2026-12-21T06:38:15.679Z",
+    "stages": [
+      "Independent source review passed. MCP tools/list exposes the exact description on all four shared read tools and preserves the optional array-of-strings schema.",
+      "Source QA passed: 18 MCP client tests, node --check, and git diff --check. Awaiting owner's manual-test decision."
+    ]
   }
 ]

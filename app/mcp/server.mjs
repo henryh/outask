@@ -27,7 +27,7 @@ const selection = {
 const reading = {
   stores: z.array(text).optional().describe('Store names; ["all"] includes retained history. Exclusive with group.'),
   group: z.enum(['Active', 'Done', 'Archive']).optional(),
-  fields: z.array(text).optional().describe('Fields returned; ["all"] includes extension fields.'),
+  fields: z.array(text).optional().describe('Exact field names. Discover them with get_task(fields: ["all"]).'),
   no_cache: z.boolean().optional().describe('Default false; omit for normal reads, which can use a freshness-checked cache when enabled and otherwise fall back to authoritative JSON. Set true only for explicit JSON-only reads or cache diagnostics; true never opens or refreshes the cache.'),
 };
 const writing = {
