@@ -48,24 +48,28 @@ test('checksum validation rejects malformed, missing, duplicate and unexpected e
   assert.throws(() => verifyArchive(Buffer.from('tampered'), archiveName(targets[0], version), checksums, version), /mismatch/);
 });
 
-test('downloaded acceptance verifies checksums before running installed smoke', t => {
+test('downloaded acceptance verifies the archive and public bootstrap before installed smoke', t => {
   const root = archives(t);
   for (const directory of ['scripts', 'app/src', 'app/scripts', 'app/mcp/tests', 'docs', 'tools']) mkdirSync(join(root, directory), { recursive: true });
-  for (const name of ['scripts/ci.mjs', 'scripts/release-checksums.mjs', 'scripts/release-config.mjs', 'scripts/release-notes.mjs', 'app/src/errors.mjs', 'app/src/limits.mjs', 'app/src/fields.mjs', 'app/src/response.mjs', 'app/src/version.mjs']) cpSync(join(repo, name), join(root, name));
+  for (const name of ['scripts/ci.mjs', 'scripts/release-bootstrap.mjs', 'scripts/release-checksums.mjs', 'scripts/release-config.mjs', 'scripts/release-notes.mjs', 'app/scripts/latest-release.mjs', 'app/src/errors.mjs', 'app/src/limits.mjs', 'app/src/fields.mjs', 'app/src/response.mjs', 'app/src/version.mjs']) cpSync(join(repo, name), join(root, name));
   writeFileSync(join(root, 'app/package.json'), JSON.stringify({ version: '1.6.0', type: 'module' }));
   const notes = join(root, 'docs/release-notes.md');
   writeFileSync(notes, conciseNotes(version));
   writeFileSync(join(root, 'SHA256SUMS'), archiveChecksums(root, version));
   const marker = join(root, 'smoke-ran');
-  writeFileSync(join(root, 'app/mcp/tests/distribution-smoke.mjs'), `import { writeFileSync } from 'node:fs'; writeFileSync(${JSON.stringify(marker)}, 'yes');`);
+  writeFileSync(join(root, 'app/mcp/tests/distribution-smoke.mjs'), `
+    import { readFileSync, writeFileSync } from 'node:fs';
+    const bootstrap = process.argv[3];
+    writeFileSync(${JSON.stringify(marker)}, bootstrap ? readFileSync(bootstrap, 'utf8') : 'yes');
+  `);
   writeFileSync(join(root, 'tools/gh'), `#!${process.execPath}
 const fs = require('node:fs'), path = require('node:path');
 const args = process.argv.slice(2);
 const name = args[args.indexOf('--pattern') + 1];
 fs.copyFileSync(path.join(process.env.DOWNLOAD_SOURCE, name), path.join(args[args.indexOf('--dir') + 1], name));
 `, { mode: 0o755 });
-  const invoke = () => spawnSync(process.execPath, ['scripts/ci.mjs', 'downloaded'], {
-    cwd: root, encoding: 'utf8', env: { ...process.env, REPO: 'owner/project', PATH: join(root, 'tools'), DOWNLOAD_SOURCE: root },
+  const invoke = (repository = 'owner/project') => spawnSync(process.execPath, ['scripts/ci.mjs', 'downloaded'], {
+    cwd: root, encoding: 'utf8', env: { ...process.env, REPO: repository, PATH: join(root, 'tools'), DOWNLOAD_SOURCE: root },
   });
   const good = invoke();
   assert.equal(good.status, 0, good.stderr);
@@ -87,4 +91,26 @@ fs.copyFileSync(path.join(process.env.DOWNLOAD_SOURCE, name), path.join(args[arg
   rmSync(checksumPath);
   assert.notEqual(invoke().status, 0);
   assert.ok(!existsSync(marker));
+
+  if (process.platform === 'win32') return;
+  writeFileSync(join(root, archiveName(hostTarget(), version)), `accepted ${hostTarget()} bytes`);
+  writeFileSync(checksumPath, valid);
+  const approved = '#!/bin/sh\nexit 0\n';
+  writeFileSync(join(root, 'app/scripts/bootstrap-script.mjs'), `process.stdout.write(${JSON.stringify(approved)});`);
+  writeFileSync(join(root, 'tools/curl'), `#!${process.execPath}
+const args = process.argv.slice(2);
+if (args.at(-1) !== 'https://github.com/henryh/outask/releases/latest/download/outask-install.sh') process.exit(1);
+process.stdout.write(require('node:fs').readFileSync(require('node:path').join(process.env.DOWNLOAD_SOURCE, 'public-script')));
+`, { mode: 0o755 });
+  const publicScript = join(root, 'public-script');
+  writeFileSync(publicScript, 'tampered script');
+  const rejected = invoke('henryh/outask');
+  assert.notEqual(rejected.status, 0);
+  assert.match(rejected.stderr, /Public bootstrap bytes differ/);
+  assert.ok(!existsSync(marker));
+  writeFileSync(publicScript, approved);
+  const accepted = invoke('henryh/outask');
+  assert.equal(accepted.status, 0, accepted.stderr);
+  assert.match(accepted.stdout, /Published bootstrap URL and approved bytes: PASS/);
+  assert.equal(readFileSync(marker, 'utf8'), approved);
 });

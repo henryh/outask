@@ -63,6 +63,13 @@ with Node.js 22.23.3 and 24 before uploading Actions artifacts. Archive/download
 acceptance uses `node scripts/ci.mjs archive` / `downloaded`; Windows uses native
 PowerShell/system tar.
 
+For stable releases, the Linux and macOS jobs also install and reinstall
+through `outask-install.sh`, using the actual archive with controlled GitHub
+responses. The Linux job retains the accepted script as the `release-bootstrap`
+Actions artifact. For `henryh/outask`, the publisher verifies it against the
+approved checkout and requires it alongside the three archives and `SHA256SUMS`.
+The bootstrap resolves releases from `henryh/outask`.
+
 After owner merge, `Release` verifies the owner, two-parent merge of the exact PR
 head and exact notes, then reruns merged-main CI and the shared native archive
 workflow at that merge. Only the publisher has `contents: write`: it creates the
@@ -72,11 +79,14 @@ checks the latest-release API; prereleases explicitly leave Latest unchanged.
 Failed required checks stop tagging/publication.
 
 Six downloaded-archive jobs verify the published assets on the three platforms
-with both Node versions. Treat these as read-only delivery verification; failures
-do not authorise replacing published contents.
+with both Node versions. For stable `henryh/outask` releases, Linux and macOS also download the
+script from its public GitHub Latest URL, compare it against the approved
+script, and install through it with real GitHub downloads. Treat these checks
+as read-only delivery verification. Failures require investigation before closure.
+
 ## npm publication
 
-Build the npm tarball through the same payload preparation as archives with `node app/scripts/release.mjs --npm`. Native CI accepts the packed package with `node scripts/ci.mjs npm`; the release archive workflow retains the accepted tarball as the `npm-package` Actions artifact. The four GitHub release assets remain the three platform archives and `SHA256SUMS`.
+Build the npm tarball through the same payload preparation as archives with `node app/scripts/release.mjs --npm`. Native CI accepts the packed package with `node scripts/ci.mjs npm`; the release archive workflow retains the accepted tarball as the `npm-package` Actions artifact.
 
 The npm publisher requires `OUTASK_NPM_OWNER` to identify a package maintainer and OIDC trust for `.github/workflows/release.yml`. It publishes only the accepted artifact from the approved revision. Existing versions must match accepted bytes, and prereleases preserve `latest`. Public-registry acceptance requires a published package entry; an absent package reports `WAITING`.
 
@@ -127,9 +137,11 @@ Recovery is selected by a corrective draft PR titled `Publish approved release #
 
 The recovery gate validates the repository owner, original owner-merged PR, matching Release run/revision, approved notes, six merged-main checks and three native archive builds. The corrective PR must pass its six regular CI jobs. Recovery checks out the approved merge, verifies its existing tag and uses corrected publisher code with the retained archives. Approved notes must use the current release-description format; all releases require `SHA256SUMS`. Expired artifacts or mismatched digests/notes stop recovery.
 
-Recovery requires the retained native-build artifacts and their accepted bytes. Inspect draft releases through the release-by-ID API.
+Recovery requires the retained native-build artifacts and their accepted bytes.
+For a stable release that includes the bootstrap, retain the accepted
+`release-bootstrap` artifact too. Inspect draft releases through the release-by-ID API.
 
-The publisher generates `SHA256SUMS` from the three final accepted archives, in Linux/macOS/Windows order, with lowercase SHA-256, two spaces and the exact filename per line. It uploads the checksum file as the fourth asset. All local archives are required for checksum generation, including partial `TARGETS` uploads. Publication requires all four matching uploaded assets. Download acceptance verifies the checksum file and selected archive before installation. Recovery validates assets against the approved release's contract. Follow the [platform verification commands](#verify-a-download) before installing a manual download. Checksums verify file integrity.
+The publisher generates `SHA256SUMS` from the three final accepted archives, in Linux/macOS/Windows order, with lowercase SHA-256, two spaces and the exact filename per line. All local archives are required for checksum generation, including partial `TARGETS` uploads. Publication requires all expected assets with matching GitHub digests. Download acceptance verifies the checksum file and selected archive before installation. Recovery validates assets against the approved release's contract. Follow the [platform verification commands](#verify-a-download) before installing a manual download. Checksums verify file integrity.
 
 The existing tag must be annotated at the approved merge. Title/notes must match;
 no unexpected assets are allowed. Selected existing assets must match verified

@@ -6,7 +6,7 @@ import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { spawnSync } from 'node:child_process';
 
-const repository = 'henryh/outask';
+export const repository = 'henryh/outask';
 export const latestReleaseUrl = `https://api.github.com/repos/${repository}/releases/latest`;
 
 export function updateTarget(platform = process.platform, arch = process.arch) {
