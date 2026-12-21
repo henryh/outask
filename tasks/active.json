@@ -156,7 +156,7 @@
   {
     "id": 18,
     "title": "Add a one-command curl installation script",
-    "status": "in_progress",
+    "status": "awaiting_owner",
     "priority": "medium",
     "blockers": [
       7,
@@ -177,7 +177,11 @@
       "result": "A public bootstrap URL and a working installation from the documented curl command.",
       "verification": "Run the published curl command in clean supported environments, check CLI/MCP and repeat-install behavior."
     },
-    "updated_at": "2026-12-21T16:24:33.900Z"
+    "updated_at": "2026-12-21T16:29:27.911Z",
+    "notes": [
+      "Source feature review and QA passed on Linux x64 with Node.js 24.21.0. The shell fixture confirmed first and repeat delegation, rejection of a corrupt download, a truncated script and an incompatible Node.js runtime. make test-feature passed 244 core and 18 MCP tests; 15 archive updater and self-update regression tests passed.",
+      "Owner requested a patch-only release. Await the manual-test decision and agreement to begin delivery. Native archive first and repeat installation, CLI/MCP and state preservation remain delivery gates. Verify the public curl URL after publication."
+    ]
   },
   {
     "id": 20,

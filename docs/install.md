@@ -6,6 +6,23 @@ Use Node.js 22.23.3 or later on PATH. Choose the npm package, a platform archive
 
 Install the [Outask npm package](https://www.npmjs.com/package/outask) using the [npm instructions](npm.md#install).
 
+## Install with curl
+
+On Linux x64 or macOS with Apple silicon, use Node.js on PATH for your native
+architecture, plus `curl` and `tar`. Starting with the first release that
+includes the bootstrap, run:
+
+```sh
+curl -fsSL https://github.com/henryh/outask/releases/latest/download/outask-install.sh | sh
+```
+
+The script downloads the latest stable platform archive and runs its installer
+in your user account. To inspect the script before running it, download the
+same URL to a file and run the reviewed copy with `sh`.
+Open a new terminal so `outask` resolves on PATH. Running the command again
+installs the current stable release and retains user data and configuration.
+Use the [archive update and removal commands](#updates-and-removal) afterward.
+
 ## Platform archive
 
 Get the archive for your platform from [GitHub Releases](https://github.com/henryh/outask/releases), or use a local copy. [Verify the checksum](releases.md#verify-a-download) with the matching `SHA256SUMS` when available. Extract the archive and run the installer from the extracted `Outask` directory.
