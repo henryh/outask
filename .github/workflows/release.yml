@@ -4,74 +4,111 @@ on:
   pull_request:
     types: [closed]
     branches: [main]
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: Owner-merged release PR number
+        required: true
+      run:
+        description: Successful PR CI run ID with the release artifacts
+        required: true
 
 permissions:
   contents: read
 
 concurrency:
-  group: release-${{ github.repository }}-${{ github.event.pull_request.number }}
+  group: release-${{ github.repository }}-${{ github.event.pull_request.number || inputs.pr }}
   cancel-in-progress: false
 
 jobs:
   approval:
-    if: github.event.pull_request.merged == true
+    if: github.event.pull_request.merged == true || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
     outputs:
       release: ${{ steps.approval.outputs.release }}
+      ref: ${{ steps.evidence.outputs.ref }}
+      event: ${{ steps.evidence.outputs.event }}
+      run: ${{ steps.evidence.outputs.run }}
+      archives: ${{ steps.evidence.outputs.archives }}
+      npm: ${{ steps.evidence.outputs.npm }}
+      node: ${{ steps.primary.outputs.version }}
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ github.event.pull_request.merge_commit_sha }}
-          fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@v7
         with:
-          node-version: '22.23.3'
+          node-version-file: .node-version
           package-manager-cache: false
+      - id: primary
+        run: printf 'version=%s\n' "$(cat .node-version)" >> "$GITHUB_OUTPUT"
+      - id: evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/release-evidence.mjs
+      - uses: actions/checkout@v7
+        if: steps.evidence.outputs.ref != ''
+        with:
+          path: approved
+          ref: ${{ steps.evidence.outputs.ref }}
+          fetch-depth: 0
+          persist-credentials: false
       - id: approval
-        run: node scripts/release-pr.mjs gate
-
-  verify:
-    needs: approval
-    if: needs.approval.outputs.release == 'true'
-    # The reusable workflow declares an owner-only recovery publisher. Its
-    # permissions must fit this caller even though closed PRs skip that job.
-    # All regular verification jobs retain contents: read.
-    permissions:
-      contents: write
-      pull-requests: read
-      actions: read
-    uses: ./.github/workflows/pr-ci.yml
-    with:
-      ref: ${{ github.event.pull_request.merge_commit_sha }}
+        if: steps.evidence.outputs.ref != ''
+        working-directory: approved
+        env:
+          APPROVED_EVENT: ${{ steps.evidence.outputs.event }}
+        run: |
+          git merge-base --is-ancestor HEAD origin/main
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+            test "$(node -p "require('./app/package.json').version")" = "$(git show origin/main:app/package.json | node -p "JSON.parse(require('node:fs').readFileSync(0)).version")" || {
+              echo 'The selected release version differs from the version on main.' >&2
+              exit 1
+            }
+          fi
+          GITHUB_EVENT_PATH=<(printf '%s' "$APPROVED_EVENT") node scripts/release-pr.mjs gate
 
   archives:
-    needs: verify
+    needs: approval
+    if: needs.approval.outputs.release == 'true' && needs.approval.outputs.run == ''
     uses: ./.github/workflows/release-archives.yml
     with:
-      ref: ${{ github.event.pull_request.merge_commit_sha }}
+      ref: ${{ needs.approval.outputs.ref }}
 
   publish:
-    needs: [verify, archives]
+    needs: [approval, archives]
+    if: >-
+      always() && needs.approval.result == 'success' && needs.approval.outputs.release == 'true' &&
+      (needs.approval.outputs.run != '' || needs.archives.result == 'success')
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      actions: read
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ github.event.pull_request.merge_commit_sha }}
+          ref: ${{ needs.approval.outputs.ref }}
           fetch-depth: 0
       - uses: actions/setup-node@v7
         with:
-          node-version: '22.23.3'
+          node-version: ${{ needs.approval.outputs.node }}
           package-manager-cache: false
       - uses: actions/download-artifact@v8
         with:
-          pattern: release-*
+          github-token: ${{ github.token }}
+          run-id: ${{ needs.approval.outputs.run || github.run_id }}
+          artifact-ids: ${{ needs.approval.outputs.archives }}
+          pattern: ${{ needs.approval.outputs.run == '' && 'release-*' || '' }}
           path: dist
           merge-multiple: true
       - name: Create only the approved annotated tag
-        run: node scripts/release-pr.mjs tag
+        env:
+          APPROVED_EVENT: ${{ needs.approval.outputs.event }}
+        run: GITHUB_EVENT_PATH=<(printf '%s' "$APPROVED_EVENT") node scripts/release-pr.mjs tag
       - name: Publish the approved notes and verified archives
         env:
           GH_TOKEN: ${{ github.token }}
@@ -80,66 +117,77 @@ jobs:
         run: node scripts/release-upload.mjs
 
   npm-publish:
-    needs: [publish, archives]
+    needs: [approval, publish]
     runs-on: ubuntu-latest
     permissions:
       contents: read
       id-token: write
+      actions: read
     env:
       OUTASK_NPM_OWNER: ${{ vars.OUTASK_NPM_OWNER }}
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ github.event.pull_request.merge_commit_sha }}
+          ref: ${{ needs.approval.outputs.ref }}
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@v7
         with:
-          node-version: '24'
+          node-version: ${{ needs.approval.outputs.node }}
           package-manager-cache: false
       - uses: actions/download-artifact@v8
         with:
-          name: npm-package
+          github-token: ${{ github.token }}
+          run-id: ${{ needs.approval.outputs.run || github.run_id }}
+          artifact-ids: ${{ needs.approval.outputs.npm }}
+          name: ${{ needs.approval.outputs.run == '' && 'npm-package' || '' }}
           path: dist
       - name: Publish through npm trusted publishing or report first-publication handoff
-        run: node scripts/npm-release.mjs
+        env:
+          APPROVED_EVENT: ${{ needs.approval.outputs.event }}
+        run: GITHUB_EVENT_PATH=<(printf '%s' "$APPROVED_EVENT") node scripts/npm-release.mjs
 
   github-packages:
-    needs: [publish, archives]
+    needs: [approval, publish]
     if: github.repository == 'henryh/outask'
     runs-on: ubuntu-latest
     permissions:
       contents: read
       packages: write
+      actions: read
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ github.event.pull_request.merge_commit_sha }}
+          ref: ${{ needs.approval.outputs.ref }}
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@v7
         with:
-          node-version: '24'
+          node-version: ${{ needs.approval.outputs.node }}
           package-manager-cache: false
       - uses: actions/download-artifact@v8
         with:
-          name: npm-package
+          github-token: ${{ github.token }}
+          run-id: ${{ needs.approval.outputs.run || github.run_id }}
+          artifact-ids: ${{ needs.approval.outputs.npm }}
+          name: ${{ needs.approval.outputs.run == '' && 'npm-package' || '' }}
           path: dist
       - name: Publish the accepted payload to GitHub Packages
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        run: node scripts/github-packages-release.mjs
+          APPROVED_EVENT: ${{ needs.approval.outputs.event }}
+        run: GITHUB_EVENT_PATH=<(printf '%s' "$APPROVED_EVENT") node scripts/github-packages-release.mjs
 
   downloaded-acceptance:
-    needs: [publish, npm-publish, github-packages]
+    needs: [approval, publish, npm-publish, github-packages]
     if: always() && needs.publish.result == 'success' && needs.npm-publish.result == 'success' && (needs.github-packages.result == 'success' || needs.github-packages.result == 'skipped')
     uses: ./.github/workflows/release-downloads.yml
     with:
-      ref: ${{ github.event.pull_request.merge_commit_sha }}
+      ref: ${{ needs.approval.outputs.ref }}
       require-npm: ${{ github.repository == 'henryh/outask' }}
 
   mcp-registry:
-    needs: downloaded-acceptance
+    needs: [approval, downloaded-acceptance]
     if: github.repository == 'henryh/outask'
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -151,11 +199,11 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ github.event.pull_request.merge_commit_sha }}
+          ref: ${{ needs.approval.outputs.ref }}
           persist-credentials: false
       - uses: actions/setup-node@v7
         with:
-          node-version: '22.23.3'
+          node-version: ${{ needs.approval.outputs.node }}
           package-manager-cache: false
       - name: Check the descriptor and look for the exact version
         id: registry

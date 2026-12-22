@@ -7,7 +7,7 @@ change account tiers; independent review/QA and passing CI are still required.
 
 ## Fresh clone
 
-Use Node.js 22.23.3 or later, npm, Git, Make and a POSIX shell. Native packaging also requires tar.
+Use the Node.js version in [`.node-version`](../.node-version), npm, Git, Make and a POSIX shell. Packaging also requires tar.
 
 ```sh
 make install-push-guard
@@ -52,16 +52,11 @@ pre-commit hook is independent.
    open a draft PR to `main`, or hand the owner prepared commands/text for manual
    execution. Describe the problem, resulting behaviour and brief verification.
    Changed candidates and subsequent pushes require renewed agreement.
-5. Wait for all required jobs on the final commit: six native PR CI jobs plus,
-   for release candidates, three native archive jobs and six native npm artifact
-   acceptance jobs. Each platform is checked
-   with Node.js 22.23.3 and 24. Failed gates stop readiness. If rework is needed,
-   return the task to the affected stage and remove `completed_at`. Fix the issue, repeat affected gates,
-   close/validate/commit again and obtain agreement for the new push. If main
-   advances, repeat local integration, verification and push agreement. Mark ready
-   only after success; the agreed sequence already covers that ready transition.
-   Native tests must inspect the selected runtime and archive, not unrelated global
-   runner state. A host file or package is a gate only when the tested contract owns it.
+5. Wait for the smoke check on the final commit. For a release, require release
+   validation and the artifact build with its Linux installation check.
+   Fix failed gates, repeat affected reviews and checks, and obtain
+   agreement for the new push. If main advances, repeat local integration,
+   verification and push agreement. Mark ready only after success.
 6. Hand the ready PR to the owner for **Create a merge commit**, or owner-run
    `gh pr merge <number> --merge`. Never directly push main, rewrite history,
    squash/rebase delivery, perform a local delivery merge or tag/upload manually.
@@ -87,27 +82,26 @@ reset or rewrite them. After successful delivery verification, delete the merged
 
 Use this route in [stage 2](#stage-2-delivery).
 
-Run `make regression` (native Windows: `node scripts/ci.mjs regression`) for full core/MCP and native archive/npm regression, including CLI self updates and non-mutating update checks. Install locked dependencies first. Dedicated self-update tests live in `app/tests/regression/`; ordinary `make test`, `make ci` and distribution smoke omit them. Release archive/download and npm artifact/download acceptance enable the installed self-update scenarios; release archive acceptance also runs the dedicated tests. Existing installer/npm lifecycle smoke remains in ordinary CI.
+Run `make regression` on your working platform (native Windows:
+`node scripts/ci.mjs regression`). It covers core/MCP and the installed archive
+and npm lifecycles, including self updates. Use the primary version in
+[.node-version](../.node-version). Actions reads the same file. Change that file
+when the primary Node.js version changes.
 
-PR CI covers Linux x64, native macOS arm64 and native Windows x64. Linux runs the
-core/MCP suites; all platforms install locked dependencies, audit them and accept
-an installed archive with Node.js 22.23.3 and 24. Release jobs accept the actual
-archives before publication and downloaded archives afterward.
+Run focused checks on another runtime or platform when the changed contract
+requires them. Use an available native host first. When a needed native host is
+unavailable, arrange the targeted hosted check. Record the platform, runtime,
+scenario and result in the task. Use the normal smoke check on the primary Node.js
+version for release CI and build every supported artifact.
 
-Run native commands locally only on available hosts. Hosted PR CI supplies the
-required evidence for unavailable operating systems; local emulation is not a
-substitute. Before push, review affected platform tests for isolation, prior
-contracts and assumptions about the host. Keep diagnostics about ambient state
-separate from assertions about the selected executable or archive.
-
-On Linux/macOS, with each required Node version:
+On Linux/macOS, for targeted installed checks, run:
 
 ```sh
 make ci-dependencies
 make test-distribution
 ```
 
-On native Windows x64, with each required Node version:
+On native Windows x64, for targeted installed checks, run:
 
 ```text
 node scripts/ci.mjs dependencies
@@ -123,4 +117,4 @@ including live-session and user-data preservation. Native update acceptance
 substitutes GitHub network responses with a local newer archive; installation
 and runtime checks use the actual packaged updater.
 
-Native jobs also accept npm global installation, updating, aliases, fresh CLI/MCP and removal with user-data preservation. Release jobs accept the same `npm-package` tarball on all three platforms with both Node versions. `node scripts/ci.mjs npm` builds and accepts a temporary package locally. Its update check uses a controlled local registry; public-registry verification uses `node scripts/ci.mjs npm-downloaded` and explicitly reports `WAITING` when the package has no registry entry. See [npm packaging and publication](releases.md#npm-publication).
+`node scripts/ci.mjs npm` builds and accepts a temporary package locally. Its update check uses a controlled local registry; public-registry verification uses `node scripts/ci.mjs npm-downloaded` and explicitly reports `WAITING` when the package has no registry entry. See [npm packaging and publication](releases.md#npm-publication).

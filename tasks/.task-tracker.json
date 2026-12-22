@@ -1,11 +1,11 @@
 {
-  "counter": 51,
+  "counter": 53,
   "validated": {
     "files": {
       "tasks/task-schema.json": "928361cc1dde0d58330a6c4d2fd829dc22928ea7f2f7944a22f0d92e8343f603",
       "tasks/active.json": "51c9ceeb7680a1a3f80ff382729721274ef349cb82308163ba40c2db0e727b81",
-      "tasks/done.json": "201e905812b73d2a844769bd179a91d9fd5d6950c06c2c0cd89543af5c659f94"
+      "tasks/done.json": "a981b349e66bf697689440d1f22d1d1dc2dbd6444e9807d3906a4292e696754d"
     },
-    "counter": 51
+    "counter": 53
   }
 }

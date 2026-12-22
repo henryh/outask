@@ -107,3 +107,13 @@ test('every original approval/main/archive gate must pass, with complete job met
     assert.throws(f.plan, /requires all original/);
   }
 });
+
+test('recovery of rebuilt artifacts requires the approval and artifact smoke build', () => {
+  const f = fixture();
+  f.jobs.jobs = ['approval', 'archives / artifacts']
+    .map(name => ({ name, conclusion: 'success' }));
+  f.jobs.total_count = f.jobs.jobs.length;
+  assert.equal(f.plan().run, '456');
+  f.jobs.jobs[1].conclusion = 'skipped';
+  assert.throws(f.plan, /requires all original/);
+});
