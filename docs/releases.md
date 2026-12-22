@@ -57,36 +57,30 @@ and installer help contain commands/defaults only for their destination platform
 
 ## Check before merge and publish after merge
 
-Release PR CI validates version/lockfile/notes and runs six native CI jobs. The
-shared `release-archives.yml` builds one archive per platform and accepts each
-with Node.js 22.23.3 and 24 before uploading Actions artifacts. Archive/download
-acceptance uses `node scripts/ci.mjs archive` / `downloaded`; Windows uses native
-PowerShell/system tar.
+Run the [local regression checks](contributing.md#native-distribution-acceptance)
+on the working platform. Release PR CI validates version, lockfile and notes,
+builds the three platform archives and npm package, and smoke-tests the Linux
+archive on the primary Node.js version. The
+stable bootstrap is retained as the `release-bootstrap` Actions artifact.
+The publisher verifies it against the approved checkout and publishes it
+alongside the three archives and `SHA256SUMS`.
 
-For stable releases, the Linux and macOS jobs also install and reinstall
-through `outask-install.sh`, using the actual archive with controlled GitHub
-responses. The Linux job retains the accepted script as the `release-bootstrap`
-Actions artifact. For `henryh/outask`, the publisher verifies it against the
-approved checkout and requires it alongside the three archives and `SHA256SUMS`.
-The bootstrap resolves releases from `henryh/outask`.
+After the owner merges, `Release` verifies the two-parent merge, the approved
+head and exact notes. It reuses the successful PR CI run's immutable artifacts
+when the Git tree checked by its archive workflow matches the merged tree.
+If the workflow run or artifacts cannot be verified, Actions builds the artifacts again and
+smoke-tests the Linux archive at the merge. Only the publisher can tag
+and publish the approved merge. Stable publication sets GitHub Latest and
+checks the latest-release API. Prereleases preserve Latest.
 
-After owner merge, `Release` verifies the owner, two-parent merge of the exact PR
-head and exact notes, then reruns merged-main CI and the shared native archive
-workflow at that merge. Only the publisher has `contents: write`: it creates the
-annotated main tag, stages all three verified archives in a draft with exact
-name/notes and publishes. Stable publication explicitly sets GitHub Latest and
-checks the latest-release API; prereleases explicitly leave Latest unchanged.
-Failed required checks stop tagging/publication.
-
-Six downloaded-archive jobs verify the published assets on the three platforms
-with both Node versions. For stable `henryh/outask` releases, Linux and macOS also download the
-script from its public GitHub Latest URL, compare it against the approved
-script, and install through it with real GitHub downloads. Treat these checks
-as read-only delivery verification. Failures require investigation before closure.
+After publication, the Linux download job verifies published archive bytes and
+npm installation. For stable `henryh/outask` releases it also downloads the
+bootstrap from its public GitHub Latest URL, verifies its bytes and installs
+the actual public release. Investigate download failures before closure.
 
 ## npm publication
 
-Build the npm tarball through the same payload preparation as archives with `node app/scripts/release.mjs --npm`. Native CI accepts the packed package with `node scripts/ci.mjs npm`; the release archive workflow retains the accepted tarball as the `npm-package` Actions artifact.
+Build the npm tarball through the same payload preparation as archives with `node app/scripts/release.mjs --npm`. Use `node scripts/ci.mjs npm` for local npm acceptance. The release build retains the tarball as the `npm-package` Actions artifact.
 
 The npm publisher requires `OUTASK_NPM_OWNER` to identify a package maintainer and OIDC trust for `.github/workflows/release.yml`. It publishes only the accepted artifact from the approved revision. Existing versions must match accepted bytes, and prereleases preserve `latest`. Public-registry acceptance requires a published package entry; an absent package reports `WAITING`.
 
@@ -133,9 +127,17 @@ Write-Output "Checksum OK: $archive"
 
 ## Release recovery
 
+To recover a blocked publication with accepted PR artifacts, run the **Release**
+workflow on `main` with the original release PR number and its successful PR CI
+run ID. Only the repository owner can dispatch this run. The same approval,
+tree and artifact checks apply. The workflow resumes tagging, publication and
+public verification for the original approved merge.
+
+The corrective publisher route uses an existing release tag.
+
 Recovery is selected by a corrective draft PR titled `Publish approved release #<merged-release-PR> from run #<Release-run-ID>`. It recovers the approved version.
 
-The recovery gate validates the repository owner, original owner-merged PR, matching Release run/revision, approved notes, six merged-main checks and three native archive builds. The corrective PR must pass its six regular CI jobs. Recovery checks out the approved merge, verifies its existing tag and uses corrected publisher code with the retained archives. Approved notes must use the current release-description format; all releases require `SHA256SUMS`. Expired artifacts or mismatched digests/notes stop recovery.
+The recovery gate validates the repository owner, original owner-merged PR, matching Release run/revision, approved notes, and successful checks and archive builds from the original workflow. The corrective PR must pass its source smoke check. Recovery checks out the approved merge, verifies its existing tag and uses corrected publisher code with the retained archives. Approved notes must use the current release-description format; all releases require `SHA256SUMS`. Expired artifacts or mismatched digests/notes stop recovery.
 
 Recovery requires the retained native-build artifacts and their accepted bytes.
 For a stable release that includes the bootstrap, retain the accepted

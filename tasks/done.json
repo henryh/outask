@@ -924,5 +924,32 @@
       "Revised candidate closed locally. Renew exact push and CI/ready agreement for existing draft PR #31. Hosted platform and public download checks remain at their respective delivery gates."
     ],
     "completed_at": "2026-12-21T22:38:45.621Z"
+  },
+  {
+    "id": 53,
+    "title": "Reduce release CI and reuse verified pull request artifacts",
+    "status": "done",
+    "priority": "medium",
+    "blockers": [],
+    "scope": "Publish verified Outask releases sooner and free runner capacity. Run full regression locally on the working platform. Use one primary Node.js version for the short hosted release check and build the remaining supported platform artifacts. Set the primary version to Node.js 24 and have Actions read the same version source as contributor tooling so a primary version change also updates CI. Add targeted runtime or platform checks when the affected contract warrants them and prefer available native hosts. Reuse trusted PR checks and artifacts for an identical approved merge. Run the required checks and builds when reuse cannot be verified. Preserve owner approval, release metadata validation and public download checks.",
+    "acceptance": [
+      "Demonstrate that changing the primary Node.js version in its single source updates the version used in Actions. The default release path has one primary-version smoke check and builds the supported distribution artifacts without a routine version matrix.",
+      "Demonstrate both an unchanged approved merge that reuses a successful PR run and its accepted artifacts and a changed or unverified merge that requires fresh checks and builds. Preserve owner approval, exact release metadata and public download/installation checks.",
+      "Document local regression and risk-based additional checks, including where to record native results. Compare merge-to-publication time and runner jobs or minutes against the 1.11.2 baseline."
+    ],
+    "values": {
+      "goal": "Publish verified Outask releases sooner while using fewer CI runner resources.",
+      "value": "Remove redundant runtime matrices and repeated post-merge jobs, reducing wait for scarce hosted runners and avoiding duplicate resource use.",
+      "result": "One primary hosted release check, reusable verified artifacts and a single Node.js version source shared with Actions.",
+      "verification": "Verify the primary-version change propagates and compare merge-to-publication time and runner use for reuse and fresh-verification paths."
+    },
+    "updated_at": "2026-12-22T20:58:32.637Z",
+    "notes": [
+      "Baseline case: Outask v1.11.2 PR #31 passed all 17 CI jobs. The approved PR revision 062c028 and merge 8b42cb5 share Git tree 461903fa114625108b500f7ed7a59140faa495be. Post-merge Release run 51143973731 nevertheless repeated native verification and artifact acceptance. GitHub cancelled two macOS verification jobs on the first attempt and repeatedly cancelled macOS / Node.js 22.23.3 npm acceptance before runner assignment. The release was still unpublished after the third attempt. Run: https://github.com/henryh/outask/actions/runs/51143973731",
+      "Independent review accepted the combined workflow changes after fixing the recovery Node.js version path and fallback on evidence lookup errors. Read-only validation of PR #31 run 50916738988 resolved all five original immutable artifact IDs and confirmed the tested and merged Git trees match. Actionlint and focused approval, evidence and recovery suites passed.",
+      "NO_RELEASE for task 53 itself: this changes contributor release automation at the existing app version. Linux x64 Node 24.21.0 locked installs and audit plus make regression passed (366 core, 18 MCP and installed archive/npm lifecycles). Built all three archives and npm on Linux and passed the Linux archive install/version smoke. Downloaded all five artifacts from the approved #31 PR run and validated the immutable IDs and matching tree using the live API. Focused legacy and new evidence/recovery tests and actionlint passed. Independent review passed for the final single-smoke workflow and fallback.",
+      "Candidate closed locally for exact push/draft PR/CI/ready approval. After owner merge, dispatch Release on main for PR #31 with run 50916738988 under owner authorization, verify actual publication, npm/registry and public-install jobs, and record runner/time measurements. Fresh artifact validation remains required when matching PR evidence is unavailable."
+    ],
+    "completed_at": "2026-12-22T20:58:32.545Z"
   }
 ]

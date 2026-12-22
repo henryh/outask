@@ -7,7 +7,7 @@ import { run, tagName } from './release-config.mjs';
 import { reportError } from '../app/scripts/output.mjs';
 
 const prefix = 'Publish approved release #';
-const requiredJobs = [
+const legacyJobs = [
   'approval',
   ...['Node', 'macOS arm64 Node', 'Windows x64 Node'].flatMap((label) =>
     ['22.23.3', '24'].map((version) => `verify / ${label} ${version}`)),
@@ -15,6 +15,7 @@ const requiredJobs = [
   'archives / archives (macos-15, macos-arm64)',
   'archives / archives (windows-2025, windows-x64)',
 ];
+const rebuildJobs = ['approval', 'archives / artifacts'];
 
 function api(path) {
   return JSON.parse(run('gh', ['api', path], { stdio: ['ignore', 'pipe', 'pipe'] }).stdout);
@@ -58,8 +59,9 @@ export function recoveryPlan(event, actors, read = api) {
     throw new Error('Recovery run must be the completed Release workflow for the approved PR revision');
   }
   const jobs = read(`repos/${repo.full_name}/actions/runs/${request.run}/jobs?per_page=100`);
-  if (jobs.total_count !== jobs.jobs.length || requiredJobs.some((name) =>
-    !jobs.jobs.some((job) => job.name === name && job.conclusion === 'success'))) {
+  const passed = new Set(jobs.jobs.filter(job => job.conclusion === 'success').map(job => job.name));
+  if (jobs.total_count !== jobs.jobs.length
+    || ![legacyJobs, rebuildJobs].some(required => required.every(name => passed.has(name)))) {
     throw new Error('Recovery requires all original owner, merged-main and native archive gates to have passed');
   }
   return { ref: source.merge_commit_sha, run: request.run, event: { repository: repo, pull_request: source } };
