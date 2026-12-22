@@ -1,9 +1,10 @@
 #!/usr/bin/env node
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { archiveName, archivePath, hostTarget, releaseVersion, root, tagName } from './release-config.mjs';
+import { bootstrapContents, bootstrapName, publishesBootstrap } from './release-bootstrap.mjs';
+import { archiveName, archivePath, distRoot, hostTarget, releaseVersion, root, tagName, version } from './release-config.mjs';
 import { checksumName, verifyArchive } from './release-checksums.mjs';
 
 // These suites remain in the full CI and regression runs.
@@ -139,8 +140,12 @@ async function npmDownloaded() {
   } finally { rmSync(temporary, { recursive: true, force: true }); }
 }
 
-function smoke(archive) {
-  const evidence = run('Installed CLI/MCP smoke', process.execPath, ['app/mcp/tests/distribution-smoke.mjs', archive], acceptanceEnv());
+function smoke(archive, bootstrap, published = false) {
+  const args = ['app/mcp/tests/distribution-smoke.mjs', archive];
+  if (bootstrap) args.push(bootstrap);
+  const evidence = run('Installed CLI/MCP smoke', process.execPath, args, {
+    ...acceptanceEnv(), OUTASK_BOOTSTRAP_PUBLISHED: published ? '1' : undefined,
+  });
   process.stdout.write(evidence);
   console.log('Installed CLI/MCP smoke: PASS (shared storage/validation, dependency diagnostics, update/uninstall, data preservation)');
 }
@@ -159,10 +164,24 @@ function downloaded() {
     run('Published checksums download', 'gh', ['release', 'download', tagName(), '--repo', repo, '--pattern', checksumName, '--dir', temporary]);
     verifyArchive(readFileSync(join(temporary, name)), name, readFileSync(join(temporary, checksumName), 'utf8'), releaseVersion());
     console.log('Published archive SHA256: PASS');
-    smoke(join(temporary, name));
+    const expected = process.platform !== 'win32' && publishesBootstrap(repo) ? bootstrapContents() : undefined;
+    let bootstrap;
+    if (expected !== undefined) {
+      const url = `https://github.com/${repo}/releases/latest/download/${bootstrapName}`;
+      const published = run('Published bootstrap download', 'curl', ['-fsSL', '--max-time', '120', url]);
+      if (published !== expected) throw new Error('Public bootstrap bytes differ from the approved script');
+      bootstrap = join(temporary, bootstrapName);
+      writeFileSync(bootstrap, published);
+      console.log('Published bootstrap URL and approved bytes: PASS');
+    }
+    smoke(join(temporary, name), bootstrap, Boolean(bootstrap));
   } finally {
     rmSync(temporary, { recursive: true, force: true });
   }
+}
+
+function archiveBootstrap() {
+  return process.platform !== 'win32' && !version().includes('-') ? join(distRoot, bootstrapName) : undefined;
 }
 
 try {
@@ -178,7 +197,7 @@ try {
     process.stdout.write(run('Self-update regression tests', process.execPath, ['--test', ...regressionFiles()]));
   }
   if (mode === undefined || mode === 'distribution') distribution();
-  if (mode === 'archive') smoke(archivePath(hostTarget()));
+  if (mode === 'archive') smoke(archivePath(hostTarget()), archiveBootstrap());
   if (mode === 'downloaded') downloaded();
   if (mode === undefined || mode === 'distribution' || mode === 'npm') npmDistribution();
   if (mode === 'npm-archive') npmSmoke((await import('./npm-release.mjs')).npmArtifact);

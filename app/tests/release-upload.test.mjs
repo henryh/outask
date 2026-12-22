@@ -10,12 +10,17 @@ import { distributionVersion } from '../src/version.mjs';
 import { conciseNotes } from './helpers/release-fixture.mjs';
 
 const repo = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
-function fixture(t, packageVersion = '0.16.0') {
+function fixture(t, packageVersion = '0.16.0', { bootstrap = false } = {}) {
   const root = mkdtempSync(join(tmpdir(), 'outask-upload-test-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   for (const dir of ['app/scripts', 'app/src', 'scripts', 'dist', 'tools']) mkdirSync(join(root, dir), { recursive: true });
-  for (const name of ['README.md', 'scripts/release-upload.mjs', 'scripts/release-checksums.mjs', 'scripts/release-notes.mjs', 'scripts/release-config.mjs', 'app/scripts/output.mjs', 'app/src/errors.mjs', 'app/src/limits.mjs', 'app/src/fields.mjs', 'app/src/response.mjs', 'app/src/version.mjs']) cpSync(join(repo, name), join(root, name));
-  writeFileSync(join(root, 'app/package.json'), JSON.stringify({name: 'outask', version: packageVersion}));
+  for (const name of ['README.md', 'scripts/release-upload.mjs', 'scripts/release-bootstrap.mjs', 'scripts/release-checksums.mjs', 'scripts/release-notes.mjs', 'scripts/release-config.mjs', 'app/scripts/latest-release.mjs', 'app/scripts/output.mjs', 'app/src/errors.mjs', 'app/src/limits.mjs', 'app/src/fields.mjs', 'app/src/response.mjs', 'app/src/version.mjs']) cpSync(join(repo, name), join(root, name));
+  if (bootstrap) {
+    for (const name of ['app/scripts/bootstrap-script.mjs', 'app/runtime.cjs']) cpSync(join(repo, name), join(root, name));
+  }
+  writeFileSync(join(root, 'app/package.json'), JSON.stringify({
+    name: 'outask', version: packageVersion, engines: { node: '>=22.23.3' },
+  }));
   const version = distributionVersion(packageVersion);
   const assets = ['linux-x64', 'macos-arm64', 'windows-x64'].map(target => {
     const name = `Outask-${version}-${target}.tar.gz`;
@@ -56,7 +61,7 @@ if (args[1] === 'upload') {
   if (process.env.UPLOAD_FAIL) process.exit(1);
   if (process.env.MUTATE_NOTES) fs.writeFileSync(process.env.SOURCE_NOTES, 'changed after validation\\n');
   if (process.env.MUTATE_ARCHIVE) fs.writeFileSync(args.find(a => a.endsWith('.tar.gz')), 'changed after validation');
-  for (const file of args.filter(a => a.endsWith('.tar.gz') || path.basename(a) === 'SHA256SUMS')) {
+  for (const file of args.filter(a => a.endsWith('.tar.gz') || ['SHA256SUMS', 'outask-install.sh'].includes(path.basename(a)))) {
     const bytes = fs.readFileSync(file);
     state.assets.push({name: path.basename(file), size: bytes.length, state: 'uploaded', digest: 'sha256:' + require('node:crypto').createHash('sha256').update(bytes).digest('hex')});
   }
@@ -78,6 +83,38 @@ fs.writeFileSync(process.env.RELEASE_STATE, JSON.stringify(state));
   };
 }
 const mutations = (result) => result.calls.filter(args => ['create', 'upload', 'edit', 'delete-asset'].includes(args[1]));
+
+test('stable bootstrap publication requires the approved native artifact and preserves published bytes', t => {
+  const f = fixture(t, '1.6.1', { bootstrap: true });
+  const invoke = (options = {}) => f.invoke({
+    REPO: 'henryh/outask', notesText: conciseNotes(f.version).replaceAll('owner/project', 'henryh/outask'), ...options,
+  });
+  const fork = f.invoke();
+  assert.equal(fork.status, 0, fork.stderr);
+  assert.equal(fork.release.assets.length, 4);
+  const generated = spawnSync(process.execPath, ['app/scripts/bootstrap-script.mjs'], { cwd: f.root, encoding: 'utf8' });
+  assert.equal(generated.status, 0, generated.stderr);
+  const artifact = join(f.root, 'dist/outask-install.sh');
+  for (const content of [undefined, 'different script']) {
+    if (content !== undefined) writeFileSync(artifact, content);
+    const invalid = invoke();
+    assert.notEqual(invalid.status, 0);
+    assert.match(invalid.stderr, /Accepted outask-install.sh is missing or differs/);
+    assert.deepEqual(mutations(invalid), []);
+  }
+  writeFileSync(artifact, generated.stdout);
+  const published = invoke();
+  assert.equal(published.status, 0, published.stderr);
+  assert.equal(published.release.assets.length, 5);
+  assert.ok(published.release.assets.some(asset => asset.name === 'outask-install.sh'));
+  const repeat = invoke({ existing: published.release });
+  assert.equal(repeat.status, 0, repeat.stderr);
+  assert.deepEqual(mutations(repeat), []);
+  const assets = published.release.assets.map(asset => asset.name === 'outask-install.sh' ? { ...asset, digest: 'sha256:wrong' } : asset);
+  const changed = invoke({ existing: { ...published.release, assets } });
+  assert.notEqual(changed.status, 0);
+  assert.deepEqual(mutations(changed), []);
+});
 
 test('checksum publication hashes the accepted archive bytes and retries only missing assets', t => {
   const f = fixture(t, '1.6.0'), notesText = conciseNotes(f.version);
@@ -309,8 +346,8 @@ test('publication fails verification when GitHub Latest does not resolve the pub
 });
 
 test('future prereleases publish mandatory checksums without a description link or changing Latest', t => {
-  const f = fixture(t, '1.6.0-rc.1');
-  const result = f.invoke({ notesText: conciseNotes(f.version) });
+  const f = fixture(t, '1.6.0-rc.1', { bootstrap: true });
+  const result = f.invoke({ REPO: 'henryh/outask', notesText: conciseNotes(f.version).replaceAll('owner/project', 'henryh/outask') });
   assert.equal(result.status, 0, result.stderr);
   assert.equal(result.release.assets.length, 4);
   assert.ok(result.calls.find(args => args[1] === 'edit').includes('--latest=false'));

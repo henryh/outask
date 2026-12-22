@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fail } from '../app/src/errors.mjs';
 import { reportError } from '../app/scripts/output.mjs';
+import { bootstrapContents, bootstrapName, publishesBootstrap } from './release-bootstrap.mjs';
 import { archiveName, distRoot, output, rejectMixedArchives, releaseTitle, releaseVersion, requireArchives, run, succeeds, tagName, targetList, targets, version } from './release-config.mjs';
 
 function originRepo() {
@@ -36,7 +37,7 @@ function verifyAssets(release, required) {
     const local = readFileSync(join(distRoot, name));
     const digest = `sha256:${createHash('sha256').update(local).digest('hex')}`;
     if (!asset || asset.size !== local.length || asset.digest !== digest || asset.state !== 'uploaded') {
-      fail('INVALID_INPUT', `Existing asset ${name} is missing or differs from the verified archive; refusing replacement`);
+      fail('INVALID_INPUT', `Existing asset ${name} is missing or differs from the verified local asset; refusing replacement`);
     }
   }
 }
@@ -81,6 +82,20 @@ try {
   if (gitOutput(['status', '--porcelain', '--untracked-files=no'])) {
     fail('INVALID_INPUT', 'Tracked files must be clean before uploading a release');
   }
+  // Recovery uses the original approved checkout and its accepted artifacts.
+  const bootstrap = publishesBootstrap(repo, packageId) ? bootstrapContents(process.cwd()) : undefined;
+  function verifyBootstrap() {
+    if (bootstrap === undefined) return;
+    const path = join(distRoot, bootstrapName);
+    if (!existsSync(path) || readFileSync(path, 'utf8') !== bootstrap) {
+      fail('INVALID_INPUT', `Accepted ${bootstrapName} is missing or differs from the approved script; refusing publication`);
+    }
+  }
+  if (bootstrap !== undefined) {
+    selectedNames.push(bootstrapName);
+    expectedNames.push(bootstrapName);
+    verifyBootstrap();
+  }
   rejectMixedArchives(packageId);
   requireArchives(targets, releaseId);
   const checksums = archiveChecksums(distRoot, releaseId);
@@ -106,13 +121,10 @@ try {
     release = { draft: true, assets: [] };
   }
   const missing = selectedNames.filter(name => !release.assets.some(asset => asset.name === name));
-  if (!release.draft) {
-    requireArchives(targets, releaseId);
-    verifyChecksums(releaseId);
-    verifyAssets(release, expectedNames);
-  } else {
+  let final = release;
+  if (release.draft) {
     if (missing.length) run('gh', ['release', 'upload', tag, '--repo', repo, ...missing.map(name => join(distRoot, name))]);
-    const final = readRelease(repo, tag);
+    final = readRelease(repo, tag);
     if (!expectedNames.every(name => final.assets.some((asset) => asset.name === name && asset.state === 'uploaded'))) {
       fail('INVALID_INPUT', 'Draft retained: all required uploaded release assets are required before publication');
     }
@@ -120,9 +132,12 @@ try {
       fail('INVALID_INPUT', 'Draft description changed during upload; refusing publication');
     }
     verifyAssetNames(final, expectedNames);
-    requireArchives(targets, releaseId);
-    verifyChecksums(releaseId);
-    verifyAssets(final, expectedNames);
+  }
+  requireArchives(targets, releaseId);
+  verifyChecksums(releaseId);
+  verifyBootstrap();
+  verifyAssets(final, expectedNames);
+  if (release.draft) {
     run('gh', ['release', 'edit', tag, '--repo', repo, '--draft=false', packageId.includes('-') ? '--latest=false' : '--latest']);
   }
   if (!packageId.includes('-')) {

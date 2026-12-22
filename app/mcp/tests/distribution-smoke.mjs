@@ -19,8 +19,11 @@ const registryKey = `Software\\OutaskTest-${randomUUID()}`;
 if (windows) isolateRegistry(registryKey);
 const target = hostTarget();
 const installerName = windows ? 'Install.cmd' : process.platform === 'darwin' ? 'Install.command' : 'install.sh';
-assert.equal(process.argv.length, 3, 'Pass the native host test archive path');
+assert.ok(process.argv.length === 3 || (!windows && process.argv.length === 4),
+  'Pass the native host test archive path and optionally the POSIX bootstrap file');
 const archive = resolve(process.argv[2]);
+const bootstrap = process.argv[3] && readFileSync(process.argv[3], 'utf8');
+if (process.argv[3]) assert.ok(bootstrap.trim(), 'Expected a nonempty bootstrap script');
 const archiveDirectory = 'Outask';
 const temporary = realpathSync(mkdtempSync(join(tmpdir(), 'outask-installed-smoke-')));
 const home = join(temporary, 'home 東京 person');
@@ -44,7 +47,7 @@ if (windows) {
 }
 delete env.OUTASK_CONFIG;
 
-function invoke(command, args = [], selectedEnv = env) {
+function invoke(command, args = [], selectedEnv = env, input) {
   if (windows && command.endsWith('.cmd')) {
     // File inputs avoid cmd.exe/Windows PowerShell JSON quoting differences.
     const json = args.indexOf('--json');
@@ -58,7 +61,8 @@ function invoke(command, args = [], selectedEnv = env) {
     command = join(process.env.SystemRoot, 'System32/WindowsPowerShell/v1.0/powershell.exe');
     args = ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', script];
   }
-  const result = spawnSync(command, args, { cwd: project, env: selectedEnv, encoding: 'utf8', timeout: 60000, windowsVerbatimArguments: windows && command.toLowerCase().endsWith('cmd.exe') });
+  const result = spawnSync(command, args, { cwd: project, env: selectedEnv, input, encoding: 'utf8',
+    timeout: input === undefined ? 60000 : 300000, windowsVerbatimArguments: windows && command.toLowerCase().endsWith('cmd.exe') });
   assert.ifError(result.error);
   return result;
 }
@@ -117,6 +121,11 @@ try {
   write('tasks/task-schema.json', schema);
   write('docs/notes.txt', 'User project document\n');
   const configuration = `${JSON.stringify({ slow_query_ms: 0, custom: { keep: true } }, null, 2)}\n`;
+  const skill = join(home, 'skills/example');
+  const skillConfig = join(skill, 'config.json');
+  const userContent = 'retain user content\n';
+  mkdirSync(skill, { recursive: true });
+  writeFileSync(skillConfig, userContent);
 
   run('tar', ['-xzf', archive, '-C', downloads]);
   const source = join(downloads, archiveDirectory);
@@ -190,7 +199,24 @@ try {
   }
   mkdirSync(application, { recursive: true });
   writeFileSync(config, configuration);
-  if (windows) documentedInstall(source, 'powershell'); else run(installer);
+  const updateFixture = join(temporary, 'latest.json');
+  const preload = new URL('../../tests/helpers/latest-fetch.mjs', import.meta.url).href;
+  const updateEnv = { ...env, OUTASK_UPDATE_FIXTURE: updateFixture,
+    NODE_OPTIONS: `${env.NODE_OPTIONS || ''} --import=${preload}`.trim() };
+  const published = process.env.OUTASK_BOOTSTRAP_PUBLISHED === '1';
+  function runBootstrap(failure = false) {
+    if (published && !failure) return invoke('sh', [], env, bootstrap);
+    writeFileSync(updateFixture, JSON.stringify({ archive, version: metadata.version, target, failure }));
+    return invoke('sh', [], updateEnv, bootstrap);
+  }
+  function install(shell) {
+    if (windows) return documentedInstall(source, shell);
+    if (!bootstrap) return run(installer);
+    const result = runBootstrap();
+    assert.equal(result.status, 0, result.stderr || result.stdout);
+    assert.match(result.stdout, /Installed Outask/);
+  }
+  install('powershell');
   lock = projectLockPath(project);
   assert.equal(readFileSync(config, 'utf8'), configuration);
   if (!windows) assert.equal(readlinkSync(command), join(releases, name, 'app/bin/tasks'));
@@ -213,7 +239,16 @@ try {
     shellNode = inherited.node;
     commandEnv = { ...env, PATH: inherited.path };
   }
-  if (windows) documentedInstall(source, 'cmd'); else run(installer);
+  install('cmd');
+  assert.equal(readFileSync(skillConfig, 'utf8'), userContent);
+  if (bootstrap) {
+    const failed = runBootstrap('download');
+    assert.equal(failed.status, 1, failed.stderr || failed.stdout);
+    assert.match(failed.stderr, /could not download .*HTTP 503/);
+    assert.equal(run(command, ['--version']).trim(), `Outask v${metadata.version}`);
+    assert.deepEqual(JSON.parse(read('tasks/active.json')), [original]);
+    assert.equal(readFileSync(config, 'utf8'), configuration);
+  }
   if (!windows) assert.equal(readlinkSync(command), join(releases, name, 'app/bin/tasks'));
   for (const alias of ['outask', 'tasks']) {
     const entry = join(bin, windows ? `${alias}.cmd` : alias);
@@ -368,11 +403,8 @@ try {
   writeFileSync(serverPath, readFileSync(serverPath, 'utf8').replace("version: '0.1.0'", `version: '${updateVersion}'`));
   const latestArchive = join(temporary, `${archiveDirectory}-${updateVersion}-${target}.tar.gz`);
   run('tar', ['-czf', latestArchive, '-C', downloads, archiveDirectory]);
-  const updateFixture = join(temporary, 'latest.json');
   const writeLatest = (failure = false) => writeFileSync(updateFixture, JSON.stringify({ version: failure ? '99.0.2' : updateVersion, target, archive: latestArchive, brand: archiveDirectory, failure }));
   writeLatest();
-  const updateEnv = { ...env, OUTASK_UPDATE_FIXTURE: updateFixture,
-    NODE_OPTIONS: `${env.NODE_OPTIONS || ''} --import=${pathToFileURL(fileURLToPath(new URL('../../tests/helpers/latest-fetch.mjs', import.meta.url))).href}`.trim() };
   const updateInstaller = join(releases, name, installerName);
   const selfUpdates = process.env.OUTASK_SELF_UPDATE_TESTS === '1';
   const invokeUpdate = () => selfUpdates ? invoke(command, ['self', 'update'], updateEnv) : invoke(updateInstaller, ['update'], updateEnv);
@@ -499,10 +531,8 @@ try {
     }
     writeFileSync(command, managedCommand);
   }
-  const skill = join(home, 'skills/example');
-  mkdirSync(skill, { recursive: true });
-  const protectedFiles = [join(project, 'config.json'), join(skill, 'config.json'), join(home, 'custom-settings.json'), join(updatedInstall, 'personal-note.txt')];
-  for (const path of protectedFiles) writeFileSync(path, 'retain user content\n');
+  const protectedFiles = [join(project, 'config.json'), skillConfig, join(home, 'custom-settings.json'), join(updatedInstall, 'personal-note.txt')];
+  for (const path of protectedFiles) writeFileSync(path, userContent);
   // Build a real disposable generation with the installed runtime and wait for
   // that process to exit before removing its cache.
   const buildCache = invoke(process.execPath, ['--input-type=module', '-e',
@@ -515,8 +545,9 @@ try {
   for (const name of ['app', 'release.json', installerName]) assert.equal(existsSync(join(updatedInstall, name)), false);
   for (const [path, content] of retained) assert.equal(read(path), content);
   for (const path of [config, join(application, 'cache')]) assert.equal(existsSync(path), false, path);
-  for (const path of protectedFiles) assert.equal(readFileSync(path, 'utf8'), 'retain user content\n');
+  for (const path of protectedFiles) assert.equal(readFileSync(path, 'utf8'), userContent);
   evidence = {
+    ...(bootstrap ? { bootstrap: published ? 'published' : 'candidate' } : {}),
     result: 'PASS', os: { platform: process.platform, version: osVersion, architecture },
     node: { version: process.version, platform: process.platform, architecture: process.arch },
     ...(macosPrerequisites ? { macosPrerequisites } : {}),

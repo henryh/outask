@@ -24,7 +24,9 @@ function appAt(root, { source = false, version = '1.8.0' } = {}) {
   mkdirSync(join(root, 'scripts'), { recursive: true });
   mkdirSync(join(root, 'bin'));
   cpSync(join(repo, 'src'), join(root, 'src'), { recursive: true, filter: () => true });
-  for (const name of ['self-update', 'update-release', 'install-launcher']) cpSync(join(repo, `scripts/${name}.mjs`), join(root, `scripts/${name}.mjs`));
+  for (const name of ['self-update', 'update-release', 'latest-release', 'install-launcher']) {
+    cpSync(join(repo, `scripts/${name}.mjs`), join(root, `scripts/${name}.mjs`));
+  }
   writeFileSync(join(root, 'package.json'), JSON.stringify({ name: 'outask', type: 'module', version, private: source }));
   if (source) writeFileSync(join(root, 'scripts/install-cli.mjs'), '');
   const entry = "import('../scripts/self-update.mjs').then(({main})=>main(process.argv.slice(2))).catch(e=>{console.error(e.message);process.exitCode=1});\n";

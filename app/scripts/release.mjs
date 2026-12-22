@@ -25,6 +25,7 @@ const runtimeScripts = [
   'install-release.mjs',
   'uninstall.mjs',
   'inspect-blockers.mjs',
+  'latest-release.mjs',
   'lifecycle.mjs',
   'list-tasks.mjs',
   'output.mjs',

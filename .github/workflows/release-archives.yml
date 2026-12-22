@@ -52,6 +52,12 @@ jobs:
           name: release-${{ matrix.target }}
           path: dist/*.tar.gz
           if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        if: matrix.target == 'linux-x64' && hashFiles('dist/outask-install.sh') != ''
+        with:
+          name: release-bootstrap
+          path: dist/outask-install.sh
+          if-no-files-found: error
 
 
   npm-package:
