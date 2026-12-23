@@ -326,7 +326,7 @@
   {
     "id": 32,
     "title": "Report the installed Outask version in MCP server metadata",
-    "status": "pending",
+    "status": "in_progress",
     "priority": "medium",
     "blockers": [],
     "scope": "Replace the hardcoded version in app/mcp/server.mjs with the installed Outask release version derived from the same authoritative app/package.json metadata and existing distribution-version convention used by the CLI. A fresh MCP connection must identify the actual Outask release in source-checkout, archive and npm layouts. Keep one source of truth; do not add a separately maintained MCP product version or new version/configuration subsystem. Preserve the existing lifecycle: already-running sessions can retain their loaded version until the client restarts them. Update affected source/installed update tests and concise guidance only where needed. No manual edits to an installed application, no changes to published release contents and no target release version assigned.",
@@ -348,7 +348,7 @@
       "Reproduced on the installed Outask application: app/package.json reported 1.7.0 while MCP server construction still used version: '0.1.0'. This is server metadata, not the MCP protocol version.",
       "Keep release scheduling separate from this task record; do not assign a version number or change manifests merely to create the task."
     ],
-    "updated_at": "2026-11-10T09:29:17.000Z"
+    "updated_at": "2026-12-23T15:09:32.755Z"
   },
   {
     "id": 33,
