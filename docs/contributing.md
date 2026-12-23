@@ -52,8 +52,12 @@ pre-commit hook is independent.
    open a draft PR to `main`, or hand the owner prepared commands/text for manual
    execution. Describe the problem, resulting behaviour and brief verification.
    Changed candidates and subsequent pushes require renewed agreement.
-5. Wait for the smoke check on the final commit. For a release, require release
-   validation and the artifact build with its Linux installation check.
+5. Inspect the smoke result for the final commit. When CI or publication is still
+   running, stop instead of polling or waiting. Report the pending checks,
+   suggest how long to wait before resuming (an estimate, not a scheduled
+   continuation), and state the next verification step. On resumption, inspect
+   the results. For a release, require release validation and the artifact build
+   with its Linux installation check.
    Fix failed gates, repeat affected reviews and checks, and obtain
    agreement for the new push. If main advances, repeat local integration,
    verification and push agreement. Mark ready only after success.
@@ -62,7 +66,8 @@ pre-commit hook is independent.
    squash/rebase delivery, perform a local delivery merge or tag/upload manually.
    A release PR's owner merge approves its exact revision/version/scope/notes;
    [Actions owns publication](releases.md#check-before-merge-and-publish-after-merge).
-7. Monitor Actions after merge. Verify merged main, closed task and applicable
+7. Check Actions after merge, using the same stop-and-resume rule while checks
+   are running. Verify merged main, closed task and applicable
    release/download results read-only, reusing unchanged evidence. A failed gate
    stops completion. Do not create a follow-up closure/release PR or seek another
    publication approval for the agreed sequence. After successful verification,
