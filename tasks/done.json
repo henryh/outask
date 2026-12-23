@@ -953,5 +953,40 @@
       "Continuation fix independent review PASS: explicit !cancelled() plus predecessor results permits npm/GPR/download/MCP after archive reuse while stopping after failed required gates. Actionlint passed, 34 focused publication/evidence/recovery tests passed. Read-only public v1.11.2 archive SHA256 and bootstrap-byte verification plus full Linux Node 24.21.0 installed CLI/MCP acceptance passed. Patched hosted dispatch remains the end-to-end gate after owner merge."
     ],
     "completed_at": "2026-12-23T08:18:44.690Z"
+  },
+  {
+    "id": 32,
+    "title": "Report the installed Outask version in MCP server metadata",
+    "status": "done",
+    "priority": "medium",
+    "blockers": [],
+    "scope": "Replace the hardcoded version in app/mcp/server.mjs with the installed Outask release version derived from the same authoritative app/package.json metadata and existing distribution-version convention used by the CLI. A fresh MCP connection must identify the actual Outask release in source-checkout, archive and npm layouts. Keep one source of truth; do not add a separately maintained MCP product version or new version/configuration subsystem. Preserve the existing lifecycle: already-running sessions can retain their loaded version until the client restarts them. Update affected source/installed update tests and concise guidance only where needed. No manual edits to an installed application, no changes to published release contents and no target release version assigned.",
+    "acceptance": [
+      "MCP initialization serverInfo.version reports the same Outask release identifier as the CLI, derived from the authoritative application package metadata rather than a hardcoded adapter version.",
+      "Focused checks verify the metadata for a fresh MCP session in the source checkout and actual installed archive/npm layouts, using the current package version and naming rules without fixing the expected result to a particular release number.",
+      "Installation/update acceptance verifies that fresh CLI and MCP launches identify the updated application version. Remove obsolete test-fixture rewriting of the hardcoded MCP version when the package metadata alone now supplies it.",
+      "Existing MCP sessions and active operations retain their normal lifecycle during compatible updates; fresh metadata is obtained by restarting the launching client/session. Do not terminate unrelated processes or add automatic client reconfiguration.",
+      "Run affected MCP/version/distribution checks and required project gates. Preserve task data, installed user configuration and existing source/archive/npm startup contracts. Update restart/version guidance only if a current claim needs correction."
+    ],
+    "values": {
+      "goal": "Make the installed Outask release identifiable consistently through CLI and MCP.",
+      "value": "Prevent operators from mistaking fixed adapter metadata for an outdated installation or unsuccessful update.",
+      "result": "A fresh MCP connection displays the installed Outask release version and agrees with the CLI after installation or updating.",
+      "verification": "Initialize fresh MCP clients against source and installed archive/npm fixtures, compare serverInfo.version with the package-derived CLI release identifier, and repeat the fresh-client check after a controlled update."
+    },
+    "notes": [
+      "Owner explicitly requested a separate fix task without tying it to a particular release version. Task creation only; implementation is not authorized by this planning request.",
+      "Reproduced on the installed Outask application: app/package.json reported 1.7.0 while MCP server construction still used version: '0.1.0'. This is server metadata, not the MCP protocol version.",
+      "Keep release scheduling separate from this task record; do not assign a version number or change manifests merely to create the task.",
+      "2026-12-23 stage 1: owner authorized implementation. Branch task-32-mcp-release-version; feature commit 8b0c669. MCP now loads app/package.json once using distributionVersion, matching CLI and preserving running-session lifecycle. Source handshake regression reproduced 0.1.0 versus 1.11.2 before fix and passes after fix. Archive/npm tests assert package-derived metadata and no longer rewrite server source. Existing restart guidance remains accurate; no documentation/version changes.",
+      "Stage 1 independent feature review PASS, no findings. QA PASS on Node v24.21.0: make test-feature core 247/MCP 19; focused version checks 3 pass; PM independently ran fresh MCP/CLI comparison (1 pass, exit 0); smoke-script syntax checks and diff checks pass. Archive/npm artifact installation/update/native execution remains task 32 stage 2 after owner acceptance. Awaiting owner's manual-test decision/result and agreement to delivery; no builds, pushes or publication performed.",
+      "Start-record commit 0afd738 was created on local main after sandbox blocked the initial branch command; task branch was then created including it. No source edits occurred on main and no history was rewritten. Local main retains this commit; preserve it during final synchronization unless the owner explicitly authorizes reconciliation.",
+      "Owner accepted stage 1 on 2026-12-23, declined manual testing and instructed completion without a new version. RELEASE_DEFERRED: deliver an ordinary PR at current version; no release notes/version changes or publication. Proceed with stage 2 review and native regression; exact GitHub push/draft PR/CI/ready approval remains separate.",
+      "Stage 2 independent delivery review PASS, no findings. origin/main fetched and merged: already up to date at d52d6a2. Combined candidate retains reviewed source unchanged. Existing packaging includes authoritative metadata; documentation remains accurate. Linux native acceptance covers changed shared contract; no platform-specific launcher/installer/composition changes, so additional native Windows/macOS execution is not required and is not claimed. Delivery QA running make ci followed by make regression; final ordinary PR Source smoke required before ready.",
+      "Stage 2 delivery QA PASS on native Linux x64 / Node v24.21.0. make ci exit 0: both locked installs/audits, core 355/MCP19, real archive/npm lifecycle. make regression exit 0: core+regression366/MCP19, actual archive/npm installs and controlled updates, fresh CLI/MCP version agreement, retained session metadata and live reads/writes through update/uninstall, task/configuration data preserved. No production installation modified. Windows/macOS were not executed and no changed platform-specific contract requires them.",
+      "Candidate closure: implementation 8b0c669, independent feature and delivery reviews PASS; source and installed QA PASS; documentation verified with justified no-change (existing restart/version guidance accurate). RELEASE_DEFERRED at owner request; no version/notes/publication. Candidate closed locally before push per project policy. Remaining delivery actions for task32: owner approval for exact task-branch push and draft PR, final hosted Source smoke then ready transition, owner Create a merge commit, read-only post-merge verification and safe checkout cleanup. Prepared PR text build/task-32-pr.md (ignored)."
+    ],
+    "updated_at": "2026-12-23T15:55:04.808Z",
+    "completed_at": "2026-12-23T15:54:44.000Z"
   }
 ]
