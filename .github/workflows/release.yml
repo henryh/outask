@@ -82,7 +82,7 @@ jobs:
   publish:
     needs: [approval, archives]
     if: >-
-      always() && needs.approval.result == 'success' && needs.approval.outputs.release == 'true' &&
+      !cancelled() && needs.approval.result == 'success' && needs.approval.outputs.release == 'true' &&
       (needs.approval.outputs.run != '' || needs.archives.result == 'success')
     runs-on: ubuntu-latest
     permissions:
@@ -118,6 +118,8 @@ jobs:
 
   npm-publish:
     needs: [approval, publish]
+    # Reusing PR artifacts skips the transitive archives job.
+    if: ${{ !cancelled() && needs.publish.result == 'success' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -149,7 +151,7 @@ jobs:
 
   github-packages:
     needs: [approval, publish]
-    if: github.repository == 'henryh/outask'
+    if: ${{ !cancelled() && needs.publish.result == 'success' && github.repository == 'henryh/outask' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -180,7 +182,10 @@ jobs:
 
   downloaded-acceptance:
     needs: [approval, publish, npm-publish, github-packages]
-    if: always() && needs.publish.result == 'success' && needs.npm-publish.result == 'success' && (needs.github-packages.result == 'success' || needs.github-packages.result == 'skipped')
+    if: >-
+      !cancelled() && needs.npm-publish.result == 'success' &&
+      ((github.repository == 'henryh/outask' && needs.github-packages.result == 'success') ||
+      (github.repository != 'henryh/outask' && needs.github-packages.result == 'skipped'))
     uses: ./.github/workflows/release-downloads.yml
     with:
       ref: ${{ needs.approval.outputs.ref }}
@@ -188,7 +193,7 @@ jobs:
 
   mcp-registry:
     needs: [approval, downloaded-acceptance]
-    if: github.repository == 'henryh/outask'
+    if: ${{ !cancelled() && needs.downloaded-acceptance.result == 'success' && github.repository == 'henryh/outask' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
