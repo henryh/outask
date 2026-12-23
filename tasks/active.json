@@ -535,5 +535,20 @@
     ],
     "values": "Goal: make Git-native task workflows predictable for developers and coding agents. Value: establish which parallel Git scenarios work and which require correction. Observable result: evidence-backed correction or no-change decisions for creation, merging, metadata and hooks. Verification: reproduce the listed branch/worktree scenarios and retain decisive outcomes in this task.",
     "updated_at": "2026-11-23T10:28:24.971Z"
+  },
+  {
+    "id": 52,
+    "title": "Add an opt-in MCP response format for text-only clients",
+    "status": "pending",
+    "priority": "medium",
+    "blockers": [],
+    "scope": "Add a startup option to `outask mcp` for clients that forward only `content` to the agent. Support `--response-format structured|both`, with `structured` as the default. Keep the change local to MCP startup, result formatting, focused tests and `app/mcp/README.md`. Explain the two startup choices once in MCP initialization instructions, CLI help and the README. Preserve tool schemas and arguments, current errors, advisories and size checks. Keep configuration to the launch flag.",
+    "values": "Improve Outask MCP compatibility while preserving the lightweight default. In a stdio session launched with `both`, a client that forwards only `content` can read real task IDs and fields from a successful call. An existing session launched without the flag still receives its current response.",
+    "acceptance": [
+      "A stdio call through `outask mcp` with no flag or with `--response-format structured` returns the current lightweight successful response. With `--response-format both`, its first text block contains compact `JSON.stringify(result)` and decodes to the same value as `structuredContent`. Existing advisories follow in their original order.",
+      "The MCP initialization instructions and `outask mcp --help` identify both modes, say which is the default, and explain when to choose `both`. Make clear that the choice is made in the client launch configuration and applies to the session. The README shows `mcp_config.json` using `outask` from PATH, the arguments for `both`, and the duplicated-payload cost. The guidance also reaches operators of clients that do not surface MCP initialization instructions.",
+      "Focused CLI and MCP checks cover flag parsing and propagation, invalid values, both success formats, advisory preservation, the unchanged error shape and existing size checks. Exercise a real stdio tool call and verify that a consumer given only `content` can recover its result in `both` mode."
+    ],
+    "updated_at": "2026-12-21T13:29:47.890Z"
   }
 ]
