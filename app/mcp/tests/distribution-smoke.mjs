@@ -316,6 +316,7 @@ try {
   transport.stderr.on('data', (chunk) => { stderr += chunk; });
   await client.connect(transport);
   assert.equal(client.getServerVersion().name, 'outask');
+  assert.equal(client.getServerVersion().version, metadata.version);
   for (const alias of ['outask', 'tasks']) {
     const aliasClient = new Client({ name: 'outask-alias-acceptance', version: '1.0.0' });
     const aliasTransport = new StdioClientTransport({ command: windows ? powershell : alias,
@@ -325,6 +326,7 @@ try {
     try {
       await aliasClient.connect(aliasTransport);
       assert.equal(aliasClient.getServerVersion().name, 'outask', alias);
+      assert.equal(aliasClient.getServerVersion().version, metadata.version, alias);
       if (process.platform === 'linux') {
         assert.equal(run('ps', ['-p', String(aliasTransport.pid), '-o', 'comm=']).trim(), 'outask', alias);
       }
@@ -398,9 +400,6 @@ try {
   writeFileSync(join(source, 'release.json'), JSON.stringify({ version: updateVersion, target }));
   packageJson.version = updateVersion;
   writeFileSync(join(source, 'app/package.json'), JSON.stringify(packageJson));
-  // Distinguish newly loaded adapter bytes without changing its production metadata contract.
-  const serverPath = join(source, 'app/mcp/server.mjs');
-  writeFileSync(serverPath, readFileSync(serverPath, 'utf8').replace("version: '0.1.0'", `version: '${updateVersion}'`));
   const latestArchive = join(temporary, `${archiveDirectory}-${updateVersion}-${target}.tar.gz`);
   run('tar', ['-czf', latestArchive, '-C', downloads, archiveDirectory]);
   const writeLatest = (failure = false) => writeFileSync(updateFixture, JSON.stringify({ version: failure ? '99.0.2' : updateVersion, target, archive: latestArchive, brand: archiveDirectory, failure }));

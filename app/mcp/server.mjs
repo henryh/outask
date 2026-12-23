@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { McpServer } from '@modelcontextprotocol/server';
 import { StdioServerTransport } from '@modelcontextprotocol/server/stdio';
 import { z } from 'zod/v4';
@@ -14,7 +15,9 @@ import { deleteTask, transitionTask } from '../src/transition.mjs';
 import { updateTask } from '../src/update.mjs';
 import { validateProject } from '../src/validation.mjs';
 import { inspectSchema, materialiseSchema } from '../src/schema.mjs';
+import { distributionVersion } from '../src/version.mjs';
 
+const version = distributionVersion(JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version);
 const text = z.string().min(1);
 const id = z.number().int().positive().max(Number.MAX_SAFE_INTEGER);
 const limit = z.number().int().min(1).max(maxLimit).optional()
@@ -50,7 +53,7 @@ const writes = ({ store, if_updated_at }) => ({ store, ifUpdatedAt: if_updated_a
 const reads = ({ no_cache, ...args }) => ({ ...args, noCache: no_cache ?? false });
 
 export function createServer() {
-  const server = new McpServer({ name: 'outask', version: '0.1.0' });
+  const server = new McpServer({ name: 'outask', version });
   function register(name, description, shape, operation, cacheRead = false) {
     server.registerTool(name, {
       description,

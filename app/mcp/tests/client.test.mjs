@@ -11,6 +11,7 @@ import { inputBytes, projectBytes, responseBytes } from '../../src/limits.mjs';
 import { projectLockPath } from '../../src/project-lock.mjs';
 import { refreshSearchIndex } from '../../src/search-index.mjs';
 import { databaseSync } from '../../src/sqlite.mjs';
+import { distributionVersion } from '../../src/version.mjs';
 
 const executable = fileURLToPath(new URL('../../bin/tasks', import.meta.url));
 const cli = (root, args) => {
@@ -41,6 +42,16 @@ async function connect(t, root, command = executable, env) {
   };
   return { client, call };
 }
+
+test('fresh MCP metadata identifies the package release reported by the CLI', async (t) => {
+  const root = fixture(t, []);
+  const { client } = await connect(t, root);
+  const version = distributionVersion(JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8')).version);
+  assert.deepEqual(client.getServerVersion(), { name: 'outask', version });
+  const result = cli(root, ['--version']);
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(result.stdout.trim(), `Outask v${version}`);
+});
 
 test('CLI and MCP validation reject trailing array commas without certifying or changing malformed stores', async (t) => {
   const root = fixture(t, []);

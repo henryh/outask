@@ -86,12 +86,6 @@ try {
   await run('tar', ['-xzf', artifact, '-C', extracted]);
   const old = { ...manifest, version: '0.0.0' };
   writeFileSync(join(extracted, 'package/package.json'), JSON.stringify(old));
-  const adapterVersion = JSON.parse(readFileSync(join(extracted, 'package/mcp/package.json'))).version;
-  const oldServer = join(extracted, 'package/mcp/server.mjs');
-  const originalServer = readFileSync(oldServer, 'utf8');
-  const previousServer = originalServer.replace(`version: '${adapterVersion}'`, `version: '${old.version}'`);
-  assert.notEqual(previousServer, originalServer, 'older fixture must identify its loaded MCP code');
-  writeFileSync(oldServer, previousServer);
   const oldPackageReport = await run('npm', ['pack', '--json', '--ignore-scripts'], join(extracted, 'package'));
   const oldArtifact = parseNpmPack(oldPackageReport).filename;
   await run('npm', ['install', '-g', '--prefix', prefix, '--offline', '--ignore-scripts', '--no-audit', '--no-fund', join(extracted, 'package', oldArtifact)]);
@@ -101,7 +95,7 @@ try {
   await run(process.execPath, [oldEntry, 'create', '--title', 'preserved npm task'], project);
   const previousRecords = readFileSync(join(project, 'tasks/active.json'));
   previousClient = await connect(oldEntry);
-  assert.equal(previousClient.getServerVersion().version, old.version);
+  assert.equal(previousClient.getServerVersion().version, distributionVersion(old.version));
   assert.match(JSON.stringify(await call(previousClient, 'list_tasks')), /preserved npm task/);
 
   const bytes = readFileSync(artifact);
@@ -174,7 +168,7 @@ try {
   for (const command of ['outask', 'tasks']) {
     assert.equal((await commandVersion(command)).trim(), `Outask v${distributionVersion(manifest.version)}`);
   }
-  assert.equal(previousClient.getServerVersion().version, old.version);
+  assert.equal(previousClient.getServerVersion().version, distributionVersion(old.version));
   assert.match(JSON.stringify(await call(previousClient, 'list_tasks')), /preserved npm task/);
   await call(previousClient, 'create_task', { task: { title: 'Live MCP write after npm update' } });
   const packageRoot = join(prefix, process.platform === 'win32' ? 'node_modules' : 'lib/node_modules', manifest.name);
@@ -185,7 +179,7 @@ try {
   const listed = JSON.parse(await run(process.execPath, [entry, 'list', '--format', 'json'], project));
   assert.match(JSON.stringify(listed), /npm lifecycle task/);
   client = await connect(entry);
-  assert.equal(client.getServerVersion().version, adapterVersion);
+  assert.equal(client.getServerVersion().version, distributionVersion(manifest.version));
   const result = await call(client, 'list_tasks');
   assert.match(JSON.stringify(result), /npm lifecycle task/);
   assert.match(JSON.stringify(result), /Live MCP write after npm update/);
